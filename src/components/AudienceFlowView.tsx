@@ -1534,9 +1534,18 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
                   <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
                     {language === "bn" ? "স্টোরিলাইন প্রিভিউ" : "Basic Storyline Preview"}
                   </h4>
-                  <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-cyan-200">
-                    {shotDivisions.length} SCENES · ~{shotDivisions.reduce((sum, x) => sum + x.suggestedScenes, 0)} SHOTS
-                  </span>
+                  {(() => {
+                    const totalDivSec = Math.round(
+                      shotDivisions.reduce((sum, x) => sum + (Number(x.durationSec) || 0), 0)
+                    );
+                    const mm = String(Math.floor(totalDivSec / 60)).padStart(2, "0");
+                    const ss = String(totalDivSec % 60).padStart(2, "0");
+                    return (
+                      <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-cyan-200">
+                        {shotDivisions.length} SCENES · ~{shotDivisions.reduce((sum, x) => sum + x.suggestedScenes, 0)} SHOTS · {mm}:{ss} ({totalDivSec}s)
+                      </span>
+                    );
+                  })()}
                 </div>
                 <pre className="whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950/80 p-3 font-sans text-xs leading-relaxed text-slate-200">
                   {aiStoryline || buildBasicStoryline(profile, language === "bn")}
@@ -1553,7 +1562,7 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
                       <span className="font-semibold text-teal-300">Sc {sh.shotNumber}:</span>
                       <span className="min-w-0 flex-1 truncate text-slate-300">{sh.beat}</span>
                       <span className="shrink-0 font-mono text-[10px] text-amber-300">
-                        {sh.suggestedScenes} shots
+                        {sh.suggestedScenes} shots · {sh.durationSec}s
                       </span>
                     </div>
                   ))}

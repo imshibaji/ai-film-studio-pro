@@ -30,7 +30,11 @@ import {
 } from "../types/studio";
 import { t } from "../utils/i18n";
 import { confirmOverwrite } from "../utils/contentGuard";
-import { buildDetailedStoryboardMarkdown, computeSceneShotLabels, getBibleMatchesForShot, resolveEffectiveCharacter, sortScenesByParentGroup } from "../utils/storyboard";
+import { buildDetailedStoryboardMarkdown, computeSceneShotLabels, getBibleMatchesForShot, resolveEffectiveCharacter,
+  extractCharacterLookClause,
+  estimateShotDurationSec,
+  formatMmSs,
+  recomputeShotDivisionsTiming, sortScenesByParentGroup } from "../utils/storyboard";
 import { renderMarkdownToHtml } from "../utils/markdownPreview";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import { fetchAvailableModels, generateWithLlm, loadAndActivateModel, LlmModelOption } from "../utils/llm";
@@ -435,6 +439,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
 
   // Non-destructive Production Bible -> Existing Shots sync state
   const [openSceneLookKey, setOpenSceneLookKey] = useState<number | null>(null);
+  const [aiSceneLookBusyKey, setAiSceneLookBusyKey] = useState<number | null>(null);
   const updateSceneLookOverride = (sceneNum: number, val: string) => {
     if (!onChangeShotDivisions) return;
     onChangeShotDivisions(
@@ -595,7 +600,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
 
   const handleQuickAiShotAction = async (
     scene: StoryScene,
-    action: "polish_visual" | "suggest_title" | "suggest_camera" | "suggest_motion" | "polish_dialogue" | "split_shot"
+    action: "polish_visual" | "suggest_title" | "suggest_location" | "suggest_camera" | "suggest_motion" | "suggest_look" | "suggest_duration" | "polish_dialogue" | "split_shot"
   ) => {
     if (!activeProvider) {
       setErrorMsg(
@@ -607,9 +612,12 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     }
     const labelMap: Record<typeof action, { bn: string; en: string }> = {
       suggest_title: { bn: `${formatShotLabel(scene)}-এর শট টাইটেল`, en: `Shot Title of ${formatShotLabel(scene)}` },
+      suggest_location: { bn: `${formatShotLabel(scene)}-এর Location`, en: `Location of ${formatShotLabel(scene)}` },
       polish_visual: { bn: `${formatShotLabel(scene)}-এর Visual Prompt`, en: `Visual Prompt of ${formatShotLabel(scene)}` },
       suggest_camera: { bn: `${formatShotLabel(scene)}-এর Camera Move`, en: `Camera Move of ${formatShotLabel(scene)}` },
       suggest_motion: { bn: `${formatShotLabel(scene)}-এর Character Motion`, en: `Character Motion of ${formatShotLabel(scene)}` },
+      suggest_look: { bn: `${formatShotLabel(scene)}-এর Look / Wardrobe Override`, en: `Look / Wardrobe Override of ${formatShotLabel(scene)}` },
+      suggest_duration: { bn: `${formatShotLabel(scene)}-এর টাইম ডিউরেশন`, en: `Duration of ${formatShotLabel(scene)}` },
       polish_dialogue: { bn: `${formatShotLabel(scene)}-এর ডায়লগ`, en: `Dialogue of ${formatShotLabel(scene)}` },
       split_shot: { bn: `${formatShotLabel(scene)}-কে ২টি সাব-শটে ভাগ করা`, en: `Splitting ${formatShotLabel(scene)} into 2 sub-shots` },
     };
@@ -688,11 +696,18 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
 
     try {
       const worldDirective = buildWorldEnvironmentDirective(storyFirstCtx);
+      const priorityRule = (fieldName: string, manualText?: string) => {
+        const cleaned = (manualText || "").trim();
+        return cleaned
+          ? `PRIORITY RULE (MANUAL-FIRST): The user manually wrote this ${fieldName}: "${cleaned}". Treat it as PRIMARY AUTHORITY — preserve 100% of its meaning/intent (even if written in Bengali, Hindi, or rough English) and IMPROVISE/POLISH it into crisp cinematic ENGLISH. Do NOT replace it with an unrelated value.`
+          : `PRIORITY RULE (CONTEXT FALLBACK): The ${fieldName} field is currently EMPTY. Inspect the Previous Shot, Next Shot, Parent Scene Title/Beat, Production Bible Environment & Character Locks, and Dialogue to infer and fill the most accurate, continuous value.`;
+      };
       if (action === "suggest_title") {
         const res = await generateWithLlm(
           activeProvider,
           [
             "You are a film director and script supervisor. Create a crisp, accurate, cinematic shot title (3-7 words, pure ENGLISH) that reflects the exact framing/camera move, key subject, and action beat of this shot based on Parent Scene Title, Location, Camera Move, Character Motion, Dialogue & Emotions, and Previous/Next Shots (for smooth scene progression). Example: 'Close-Up Reaction: Quiet Realization' or 'Wide Establishing: Evening Rain Street'. Return ONLY the title text. No quotes, no prefix like 'Shot 1:', no extra commentary.",
+            priorityRule("Shot Title", scene.title),
             worldDirective,
           ]
             .filter(Boolean)
@@ -707,11 +722,33 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           .slice(0, 80);
         if (cleanTitle) updateScene(scene.id, { title: cleanTitle });
         setProcessStatus({ phase: "ready", message: `Updated Shot Title for ${formatShotLabel(scene)}.` });
+      } else if (action === "suggest_location") {
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a film director, location manager, and continuity supervisor. Output the concise, concrete ENGLISH location / set name (3-10 words) for THIS shot.",
+            priorityRule("Location", scene.location),
+            "STRICT CONTINUITY: If empty and this shot is inside the same scene as the Previous Shot or Next Shot, keep the exact same location unless the shot title or dialogue clearly moves to a new place. Return ONLY the clean ENGLISH location phrase (no quotes, no prefix like 'Location:', no extra commentary).",
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          storyFirstCtx
+        );
+        const cleanLoc = res.text
+          .trim()
+          .replace(/^["'`]+|["'`]+$/g, "")
+          .replace(/^(?:Location\s*(?:\/\s*Setting)?\s*[:\-–—]\s*)/i, "")
+          .trim()
+          .slice(0, 120);
+        if (cleanLoc) updateScene(scene.id, { location: cleanLoc });
+        setProcessStatus({ phase: "ready", message: `Updated Location for ${formatShotLabel(scene)}.` });
       } else if (action === "polish_visual") {
         const res = await generateWithLlm(
           activeProvider,
           [
             "You are a Hollywood film cinematographer and continuity supervisor. Generate a brand-new, concrete visual prompt strictly from the provided Parent Scene Title, Current Shot, Location, Environment & Lighting Lock, Character Sheet, Camera Move, Character Motion / Acting, Dialogue, Emotions & Character Actions, and Previous/Next Shots. STRICT CONTINUITY RULE: Maintain seamless visual consistency across the entire scene — lock exact character faces, age, hair, wardrobe, props, room/architecture layout, time of day, lighting direction, color grade, and screen direction with the Previous Shot and smoothly lead into the Next Shot with ZERO jarring jumps (unless the Location or Scene Beat explicitly changes). Depict the exact body posture/motion, facial expression, lighting, framing, and mood. Output ONLY 1 rich English prompt paragraph (no quotes, no markdown, no intro).",
+            priorityRule("Visual Prompt", scene.visualPrompt),
             worldDirective,
           ]
             .filter(Boolean)
@@ -725,6 +762,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           activeProvider,
           [
             "You are a Hollywood film director and continuity supervisor. Choose the single best camera movement strictly based on the Parent Scene Title, Shot Title, Location, Dialogue & Emotions, and Previous/Next Shots (vary framing smoothly without jarring axis flips or jumping from extreme close-up to unrelated wide unless motivated). If the scene describes a building, office exterior, city, street, crowd, or large-scale action, strongly prefer exterior/wide/aerial/crane/tracking moves (e.g. 'Aerial Drone Flyover', 'Building Facade Tilt-Up', 'City Skyline Reveal', 'Crane Sweep Descent', 'Car Chase Low-Angle Track', 'Exterior-to-Interior Push-In', 'Street-Level Tracking Wide'). Return ONLY a short camera movement name (3-6 words). No extra text.",
+            priorityRule("Camera Move", scene.cameraMove),
             worldDirective,
           ]
             .filter(Boolean)
@@ -738,6 +776,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           activeProvider,
           [
             "You are a film director, acting coach, and continuity supervisor. Describe the single clearest physical character motion, posture, blocking, and acting state for this shot strictly based on the Parent Scene Title, Shot Title, Location, Camera Move, Character Sheet, Dialogue & Emotions, and Previous/Next Shots. STRICT CONTINUITY: Continue naturally from the Previous Shot's posture/position and smoothly lead toward the Next Shot (no sudden teleporting or unexplained pose resets). Return ONLY one concise ENGLISH acting/motion phrase (6-18 words). No quotes, no extra commentary.",
+            priorityRule("Character Motion", scene.characterMotion),
             worldDirective,
           ]
             .filter(Boolean)
@@ -748,6 +787,105 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           characterMotion: res.text.trim().replace(/^["']|["']$/g, "").slice(0, 140),
         });
         setProcessStatus({ phase: "ready", message: `Updated Character Motion for ${formatShotLabel(scene)}.` });
+      } else if (action === "suggest_look") {
+        // Walk backward to collect the most recent established Look Override for EVERY character present in this shot
+        const priorSceneLooks: string[] = [];
+        for (const c of (audience.characterCards || [])) {
+          const nm = (c.name || "").trim();
+          if (!nm) continue;
+          const nmLow = nm.toLowerCase();
+          const inShot =
+            scene.dialogues.some((d) => (d.speaker || "").toLowerCase().includes(nmLow)) ||
+            (scene.title || "").toLowerCase().includes(nmLow) ||
+            (scene.visualPrompt || "").toLowerCase().includes(nmLow);
+          if (!inShot) continue;
+          let foundLook = "";
+          let foundFrom = "";
+          // Prefer most recent earlier shot (same scene first, then preceding scene)
+          for (let i = orderedIdx - 1; i >= 0; i--) {
+            const nb = orderedForCtx[i];
+            const clause = extractCharacterLookClause(nb.lookOverride || "", nm);
+            if (clause) {
+              foundLook = clause;
+              foundFrom = formatShotLabel(nb);
+              break;
+            }
+          }
+          if (!foundLook) {
+            const sceneClause = extractCharacterLookClause(parentDiv?.lookOverride || "", nm);
+            if (sceneClause) {
+              foundLook = sceneClause;
+              foundFrom = `Scene ${parentDiv?.shotNumber || scene.shotNumber} Look`;
+            }
+          }
+          if (!foundLook) {
+            const bibleLook = [c.wardrobe, c.visualSignature].filter(Boolean).join(", ");
+            if (bibleLook) {
+              foundLook = bibleLook;
+              foundFrom = "Production Bible";
+            }
+          }
+          if (foundLook) {
+            priorSceneLooks.push(`${nm} [Last established in ${foundFrom}]: ${foundLook}`);
+          }
+        }
+        const lookCtx = [
+          storyFirstCtx,
+          parentDiv?.lookOverride ? `Scene-Level Look Override: ${parentDiv.lookOverride}` : "",
+          prevShot?.lookOverride ? `Immediate Previous Shot Look Override [${formatShotLabel(prevShot)}]: ${prevShot.lookOverride}` : "",
+          priorSceneLooks.length > 0 ? `CHARACTER-BY-CHARACTER LAST ESTABLISHED LOOKS (CARRY FORWARD EXACTLY):\n${priorSceneLooks.join("\n")}` : "",
+          scene.lookOverride ? `Current Shot Existing Look Override (keep continuous unless story changes): ${scene.lookOverride}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a strict Hollywood wardrobe & continuity supervisor. Your #1 job is CONTINUITY — NEVER randomly change, reset, or invent a new outfit, jewelry, or physical appearance between consecutive shots in the same scene.",
+            priorityRule("Look / Wardrobe Override", scene.lookOverride),
+            "RULES:",
+            "1) For each character appearing in THIS shot, start from their exact LAST ESTABLISHED LOOK (previous shot in this scene > Scene Look > Production Bible physical appearance & wardrobe).",
+            "2) Carry forward the exact clothing/state, hair, jewelry/accessories, and physical traits continuously. Only apply subtle, story-motivated tweaks (e.g., slight hair movement, tension/exertion sheen, or continuing an action/state) UNLESS this shot's title, action, or dialogue explicitly describes a costume or look change.",
+            "3) NEVER copy one character's look onto another character. Always prefix each character with their exact name in this format: 'Name: <continuous look>' and separate multiple characters with ' | ' (e.g., 'Piyali: ... | Ashok: ...').",
+            "4) Return ONLY that single crisp ENGLISH line (no quotes, no bullet points, no markdown, no extra commentary).",
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          lookCtx
+        );
+        const cleanLook = res.text
+          .trim()
+          .replace(/^["'`]+|["'`]+$/g, "")
+          .replace(/^(?:Look\s*(?:\/\s*Wardrobe)?\s*(?:Override)?\s*[:\-–—]\s*)/i, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 420);
+        if (cleanLook) {
+          updateScene(scene.id, { lookOverride: cleanLook });
+        }
+        setProcessStatus({ phase: "ready", message: `Synced continuous Look / Wardrobe Override for ${formatShotLabel(scene)}.` });
+      } else if (action === "suggest_duration") {
+        const baselineEst = estimateShotDurationSec(scene);
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a film editor and pacing supervisor. Calculate the ideal screen duration (in seconds, between 2 and 60, rounded to 0.5 increments) for THIS single shot based on its dialogue length & speaking language (Bengali/Hindi ~1.85 words/sec, English ~2.35 words/sec), emotional pauses, acting/motion beats, camera movement speed, and visual establishing needs.",
+            `Reference baseline estimate: ${baselineEst} seconds.`,
+            "Return ONLY a single number (for example: 4.5 or 7). No units, no explanation, no extra text.",
+          ].join("\n"),
+          storyFirstCtx
+        );
+        const matchNum = res.text.match(/\d+(?:\.\d+)?/);
+        const parsedSec = matchNum ? parseFloat(matchNum[0]) : baselineEst;
+        const clamped = Math.max(2, Math.min(60, Math.round(parsedSec * 2) / 2));
+        const nextScenes = scenes.map((s) => (s.id === scene.id ? { ...s, durationSec: clamped } : s));
+        onChangeScenes(nextScenes);
+        syncDivisionsTiming(nextScenes);
+        setProcessStatus({
+          phase: "ready",
+          message: `AI set ${formatShotLabel(scene)} duration: ${scene.durationSec}s → ${clamped}s (Scene total synced).`,
+        });
       } else if (action === "polish_dialogue") {
         const res = await generateWithLlm(
           activeProvider,
@@ -1431,6 +1569,227 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     });
   };
 
+  const moveDialogue = (
+    sceneId: string,
+    dialogueId: string,
+    direction: "up" | "down"
+  ) => {
+    const scene = scenes.find((s) => s.id === sceneId);
+    if (!scene) return;
+    const idx = scene.dialogues.findIndex((d) => d.id === dialogueId);
+    if (idx < 0) return;
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= scene.dialogues.length) return;
+    const next = [...scene.dialogues];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    updateScene(sceneId, { dialogues: next });
+  };
+
+  const syncDivisionsTiming = (nextScenes: StoryScene[]) => {
+    if (!onChangeShotDivisions || shotDivisions.length === 0) return;
+    onChangeShotDivisions(recomputeShotDivisionsTiming(shotDivisions, nextScenes));
+  };
+
+  const autoCalcShotDuration = (scene: StoryScene) => {
+    const est = estimateShotDurationSec(scene);
+    const nextScenes = scenes.map((s) => (s.id === scene.id ? { ...s, durationSec: est } : s));
+    onChangeScenes(nextScenes);
+    syncDivisionsTiming(nextScenes);
+    setProcessStatus({
+      phase: "ready",
+      message:
+        language === "bn"
+          ? `${formatShotLabel(scene)}-এর টাইম সেট হয়েছে: ${scene.durationSec}s → ${est}s (সিন টোটাল সিঙ্কড)`
+          : `Set ${formatShotLabel(scene)} duration: ${scene.durationSec}s → ${est}s (Scene total synced)`,
+    });
+  };
+
+  const autoCalcSceneDuration = (sceneKey: number) => {
+    const oldTotal = scenes
+      .filter((s) => (s.shotNumber || 0) === sceneKey)
+      .reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0);
+    const nextScenes = scenes.map((s) =>
+      (s.shotNumber || 0) === sceneKey ? { ...s, durationSec: estimateShotDurationSec(s) } : s
+    );
+    const newTotal = nextScenes
+      .filter((s) => (s.shotNumber || 0) === sceneKey)
+      .reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0);
+    onChangeScenes(nextScenes);
+    syncDivisionsTiming(nextScenes);
+    setProcessStatus({
+      phase: "ready",
+      message:
+        language === "bn"
+          ? `Scene ${sceneKey}-এর সব শটের টাইম ক্যালকুলেট হয়েছে: ${formatMmSs(oldTotal)} → ${formatMmSs(newTotal)}`
+          : `Calculated Scene ${sceneKey} duration: ${formatMmSs(oldTotal)} → ${formatMmSs(newTotal)}`,
+    });
+  };
+
+  const autoCalcAllDurations = () => {
+    const oldTotal = scenes.reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0);
+    const nextScenes = scenes.map((s) => ({ ...s, durationSec: estimateShotDurationSec(s) }));
+    const newTotal = nextScenes.reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0);
+    onChangeScenes(nextScenes);
+    syncDivisionsTiming(nextScenes);
+    setProcessStatus({
+      phase: "ready",
+      message:
+        language === "bn"
+          ? `${nextScenes.length}টি শটের টাইম ও Scene Division প্ল্যান আপডেট হয়েছে: ${formatMmSs(oldTotal)} → ${formatMmSs(newTotal)}`
+          : `Updated ${nextScenes.length} shots & Scene Division totals: ${formatMmSs(oldTotal)} → ${formatMmSs(newTotal)}`,
+    });
+  };
+
+  const handleGenerateSceneLook = async (sceneKey: number) => {
+    if (!onChangeShotDivisions) return;
+    if (!activeProvider) {
+      setErrorMsg(
+        language === "bn"
+          ? "AI ব্যবহার করতে API Hub থেকে একটি LLM চালু করুন।"
+          : "Enable an LLM in API Hub to generate a Scene Look with AI."
+      );
+      return;
+    }
+    const div = shotDivisions.find((d) => d.shotNumber === sceneKey);
+    const existing = (div?.lookOverride || "").trim();
+    if (existing) {
+      const ok = await confirmOverwrite(true, {
+        language,
+        bnLabel: `Scene ${sceneKey}-এর Scene Look Override`,
+        enLabel: `Scene Look Override for Scene ${sceneKey}`,
+        bnHint: "Cancel চাপলে আগের Scene Look অপরিবর্তিত থাকবে।",
+        enHint: "Click Cancel to keep your current Scene Look unchanged.",
+      });
+      if (!ok) return;
+    }
+    setAiSceneLookBusyKey(sceneKey);
+    setErrorMsg(null);
+    try {
+      const sceneShots = scenes.filter((s) => (s.shotNumber || 0) === sceneKey);
+      const prevDiv = [...shotDivisions]
+        .filter((d) => d.shotNumber < sceneKey && (d.lookOverride || "").trim())
+        .sort((a, b) => b.shotNumber - a.shotNumber)[0];
+      const sceneTextLow = [
+        div?.act || "",
+        div?.beat || "",
+        ...sceneShots.map((s) => `${s.title} ${s.location} ${s.visualPrompt} ${s.dialogues.map((d) => `${d.speaker} ${d.text}`).join(" ")}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      const charPriorLooks: string[] = [];
+      const orderedAll = sortScenesByParentGroup(scenes);
+      const firstSceneShotIdx = orderedAll.findIndex((s) => (s.shotNumber || 0) === sceneKey);
+      const scanLimit = firstSceneShotIdx >= 0 ? firstSceneShotIdx : orderedAll.length;
+
+      for (const c of (audience.characterCards || [])) {
+        const nm = (c.name || "").trim();
+        if (!nm) continue;
+        if (sceneShots.length > 0 && !sceneTextLow.includes(nm.toLowerCase())) continue;
+        let lastLook = "";
+        let lastFrom = "";
+        for (let i = scanLimit - 1; i >= 0; i--) {
+          const nb = orderedAll[i];
+          const cl = extractCharacterLookClause(nb.lookOverride || "", nm);
+          if (cl) {
+            lastLook = cl;
+            lastFrom = formatShotLabel(nb);
+            break;
+          }
+        }
+        if (!lastLook && prevDiv) {
+          const cl = extractCharacterLookClause(prevDiv.lookOverride || "", nm);
+          if (cl) {
+            lastLook = cl;
+            lastFrom = `Scene ${prevDiv.shotNumber} Look`;
+          }
+        }
+        if (!lastLook) {
+          const bibleLook = [c.ageBuild, c.wardrobe, c.visualSignature].filter(Boolean).join(", ");
+          if (bibleLook) {
+            lastLook = bibleLook;
+            lastFrom = "Production Bible";
+          }
+        }
+        if (lastLook) {
+          charPriorLooks.push(`${nm} [Last established in ${lastFrom}]: ${lastLook}`);
+        }
+      }
+
+      const shotSummary = sceneShots
+        .slice(0, 8)
+        .map((s) => `- ${formatShotLabel(s)}: ${s.title} | Loc: ${s.location} | Motion: ${s.characterMotion || ""}`)
+        .join("\n");
+
+      // Explicitly grab the LAST SHOT of the immediately preceding scene as the starting continuity anchor
+      const prevSceneShots = orderedAll.filter((s) => (s.shotNumber || 0) > 0 && (s.shotNumber || 0) < sceneKey);
+      const prevSceneLastShot = prevSceneShots.length > 0 ? prevSceneShots[prevSceneShots.length - 1] : undefined;
+      const prevSceneLastLook = (prevSceneLastShot?.lookOverride || "").trim() || (prevDiv?.lookOverride || "").trim();
+
+      const ctx = [
+        div ? `Target Scene: SCENE ${div.shotNumber} — ${div.act}` : `Target Scene: SCENE ${sceneKey}`,
+        div?.beat ? `Scene Story Beat: ${div.beat}` : "",
+        existing
+          ? `USER-WRITTEN MANUAL SCENE LOOK (PRIMARY AUTHORITY — analyze, preserve EVERY detail, refine & polish into clean English 'Name: ... | Name2: ...'): ${existing}`
+          : "",
+        prevSceneLastLook
+          ? `STARTING CONTINUITY FROM PREVIOUS SCENE'S LAST SHOT [${prevSceneLastShot ? formatShotLabel(prevSceneLastShot) : `Scene ${prevDiv?.shotNumber}`}]: ${prevSceneLastLook}`
+          : "",
+        charPriorLooks.length > 0 ? `CHARACTER-BY-CHARACTER LAST ESTABLISHED LOOKS:\n${charPriorLooks.join("\n")}` : "",
+        shotSummary ? `Shots in this Scene:\n${shotSummary}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const worldDirective = buildWorldEnvironmentDirective(ctx);
+      const sysRules = existing
+        ? [
+            "You are a strict Hollywood costume designer, character visualizer, and continuity supervisor.",
+            "MODE: IMPROVE & POLISH USER'S MANUAL SCENE LOOK.",
+            "1) Treat the USER-WRITTEN MANUAL SCENE LOOK as your PRIMARY SOURCE OF TRUTH. Analyze it carefully (even if written in Bengali, Hindi, or rough English notes) and preserve 100% of the user's intended outfit, colors, jewelry, physical state, and styling details.",
+            "2) Translate/refine it into crisp, production-ready ENGLISH, filling in subtle continuity details from the Previous Scene's Last Shot ONLY where the user did not specify a change.",
+            "3) NEVER discard or contradict what the user manually wrote, and NEVER overlap one character's look onto another.",
+            "4) ALWAYS format every character separately as: 'Name: <polished look>' joined with ' | ' (e.g., 'Piyali: ... | Ashok: ...').",
+            "5) Return ONLY that single concise ENGLISH line (no quotes, no bullets, no markdown, no extra text).",
+          ]
+        : [
+            "You are a strict Hollywood costume designer, character visualizer, and continuity supervisor.",
+            "MODE: CONTINUE FROM PREVIOUS SCENE'S LAST SHOT.",
+            "1) Copy and carry forward the exact look/wardrobe of every character from the PREVIOUS SCENE'S LAST SHOT as the starting point for THIS Scene.",
+            "2) Keep clothing, jewelry, hair, and physical appearance continuous — adjust ONLY what the current Scene Story Beat or shots clearly motivate.",
+            "3) NEVER overlap or mix one character's look onto another. ALWAYS format every character separately as: 'Name: <continuous look>' joined with ' | ' (e.g., 'Piyali: ... | Ashok: ...').",
+            "4) Return ONLY that single concise ENGLISH line (no quotes, no bullets, no markdown, no extra text).",
+          ];
+      const res = await generateWithLlm(
+        activeProvider,
+        [...sysRules, worldDirective].filter(Boolean).join("\n\n"),
+        ctx
+      );
+      const cleanLook = res.text
+        .trim()
+        .replace(/^["'`]+|["'`]+$/g, "")
+        .replace(/^(?:Scene\s*Look\s*(?:\/\s*Wardrobe)?\s*(?:Override)?\s*[:\-–—]\s*)/i, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 480);
+      if (cleanLook) {
+        updateSceneLookOverride(sceneKey, cleanLook);
+        setProcessStatus({
+          phase: "ready",
+          message:
+            language === "bn"
+              ? `Scene ${sceneKey}-এর AI Scene Look আপডেট হয়েছে (আগের সিনের সাথে সামঞ্জস্য রেখে)।`
+              : `Updated continuous AI Scene Look for Scene ${sceneKey}.`,
+        });
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAiSceneLookBusyKey(null);
+    }
+  };
+
   const exportMarkdownScript = () => {
     const lines = [
       `# ${audience.productName || "Untitled Film"} — Script`,
@@ -1822,6 +2181,21 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={scenes.length === 0}
+                    onClick={autoCalcAllDurations}
+                    className="rounded-md border border-cyan-500/45 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    title={
+                      language === "bn"
+                        ? "সব শটের ডায়লগ ও ভিজ্যুয়াল দেখে টাইম ক্যালকুলেট করুন এবং Scene Division প্ল্যানে টোটাল সিঙ্ক করুন"
+                        : "Calculate realistic durations for all shots & sync totals back to Scene Division Plan"
+                    }
+                  >
+                    {language === "bn"
+                      ? `⏱ সব টাইম (${formatMmSs(scenes.reduce((s, x) => s + (Number(x.durationSec) || 0), 0))})`
+                      : `⏱ Calc All Time (${formatMmSs(scenes.reduce((s, x) => s + (Number(x.durationSec) || 0), 0))})`}
+                  </button>
+                  <button
+                    type="button"
                     disabled={bibleSyncCandidates.length === 0}
                     onClick={openBibleSyncModal}
                     className="rounded-md border border-amber-500/45 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-40"
@@ -1904,28 +2278,73 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                       : "border-slate-800 bg-slate-900/30"
                   }`}
                 >
-                  {/* Group Header */}
+                  {/* Group Header (Double-Line: full title on Row 1, action toolbar on Row 2) */}
                   <div
                     onClick={() => toggleSceneGroup(group.key)}
-                    className="flex cursor-pointer flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 hover:bg-slate-900/80"
+                    className="cursor-pointer bg-slate-950/60 hover:bg-slate-900/80"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      {isCollapsed ? (
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-teal-400" />
-                      )}
-                      <span className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10.5px] font-bold text-amber-300">
-                        {group.key > 0 ? `SCENE ${group.key}` : "GENERAL"}
-                      </span>
-                      <span className="truncate text-xs font-bold text-slate-100">
-                        {group.title}
-                      </span>
-                      <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                        {group.items.length} {language === "bn" ? "শট" : group.items.length === 1 ? "shot" : "shots"} · {group.totalDur}s
-                      </span>
+                    {/* Row 1: Scene Title (single-line compact when collapsed, full wrap when expanded) */}
+                    <div className={`flex justify-between gap-2 px-4 ${isCollapsed ? "items-center py-2" : "items-start pt-2.5 pb-1.5"}`}>
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        {isCollapsed ? (
+                          <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
+                        )}
+                        <span className="mt-0.5 shrink-0 rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10.5px] font-bold text-amber-300">
+                          {group.key > 0 ? `SCENE ${group.key}` : "GENERAL"}
+                        </span>
+                        <span className={`min-w-0 flex-1 text-xs font-bold leading-snug text-slate-100 ${isCollapsed ? "truncate" : "break-words"}`}>
+                          {group.title}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="shrink-0 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                          {group.items.length} {language === "bn" ? "শট" : group.items.length === 1 ? "shot" : "shots"} · {group.totalDur}s
+                        </span>
+                        {isCollapsed && group.key > 0 && (
+                          <>
+                            <span className="shrink-0 whitespace-nowrap rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-cyan-200">
+                              ⏱ {formatMmSs(group.totalDur)}
+                            </span>
+                            {(() => {
+                              const div = shotDivisions.find((d) => d.shotNumber === group.key);
+                              const hasSceneOv = Boolean((div?.lookOverride || "").trim());
+                              return hasSceneOv ? (
+                                <span
+                                  className="shrink-0 whitespace-nowrap rounded border border-fuchsia-500/50 bg-fuchsia-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-fuchsia-200"
+                                  title={div?.lookOverride || ""}
+                                >
+                                  👗 {language === "bn" ? "লুক" : "Look"}
+                                </span>
+                              ) : null;
+                            })()}
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    {/* Row 2: Left-aligned Scene Action Toolbar (visible only when expanded) */}
+                    {!isCollapsed && (
+                    <div className="flex flex-wrap items-center justify-start gap-1.5 border-t border-slate-800/60 bg-slate-950/35 px-4 py-1.5">
+                      {group.key > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            autoCalcSceneDuration(group.key);
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                          title={
+                            language === "bn"
+                              ? "এই সিনের সব শটের ডায়লগ/অ্যাকশন দেখে টাইম ক্যালকুলেট ও Scene Division-এ সিঙ্ক করুন"
+                              : "Auto-calculate all shot durations in this scene & sync total to Scene Division Plan"
+                          }
+                        >
+                          {language === "bn"
+                            ? `⏱ টাইম (${formatMmSs(group.totalDur)})`
+                            : `⏱ Time (${formatMmSs(group.totalDur)})`}
+                        </button>
+                      )}
                       {group.key > 0 && onChangeShotDivisions && (() => {
                         const div = shotDivisions.find((d) => d.shotNumber === group.key);
                         const hasSceneOv = Boolean((div?.lookOverride || "").trim());
@@ -1934,7 +2353,25 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenSceneLookKey((prev) => (prev === group.key ? null : group.key));
+                              setOpenSceneLookKey((prev) => {
+                                const nextOpen = prev === group.key ? null : group.key;
+                                if (nextOpen !== null && !hasSceneOv && group.key > 1) {
+                                  const orderedPrev = sortScenesByParentGroup(scenes).filter(
+                                    (s) => (s.shotNumber || 0) > 0 && (s.shotNumber || 0) < group.key
+                                  );
+                                  const lastPrevShot = orderedPrev[orderedPrev.length - 1];
+                                  const prevDivFallback = [...shotDivisions]
+                                    .filter((d) => d.shotNumber < group.key && (d.lookOverride || "").trim())
+                                    .sort((a, b) => b.shotNumber - a.shotNumber)[0];
+                                  const startLook =
+                                    (lastPrevShot?.lookOverride || "").trim() ||
+                                    (prevDivFallback?.lookOverride || "").trim();
+                                  if (startLook) {
+                                    updateSceneLookOverride(group.key, startLook);
+                                  }
+                                }
+                                return nextOpen;
+                              });
                             }}
                             className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold ${
                               hasSceneOv
@@ -2001,6 +2438,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                       {language === "bn" ? "শট যোগ" : "Add Shot"}
                       </button>
                     </div>
+                    )}
                   </div>
 
                   {/* Scene-level Look / Wardrobe Override Bar */}
@@ -2009,11 +2447,11 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                     const val = div?.lookOverride || "";
                     return (
                       <div
-                        className="flex flex-wrap items-center gap-2 border-b border-fuchsia-500/25 bg-fuchsia-950/20 px-3 py-2"
+                        className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-fuchsia-500/25 bg-fuchsia-950/20 px-3 py-2"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="text-[10.5px] font-bold text-fuchsia-200">
-                          {language === "bn" ? "সিন লুক ওভাররাইড:" : "Scene Look Override:"}
+                        <span className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-fuchsia-200">
+                          {language === "bn" ? "সিন লুক:" : "Scene Look:"}
                         </span>
                         <input
                           type="text"
@@ -2021,19 +2459,32 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                           onChange={(e) => updateSceneLookOverride(group.key, e.target.value)}
                           placeholder={
                             language === "bn"
-                              ? "যেমন: বেনারসি শাড়ি, কুন্দন সেট, ভেজা চুল..."
-                              : "e.g. Black evening gown, diamonds, wet hair..."
+                              ? "যেমন: Piyali: বেনারসি শাড়ি... | Ashok: কুর্তা..."
+                              : "e.g. Piyali: ... | Ashok: ..."
                           }
-                          className="min-w-[180px] flex-1 rounded-lg border border-fuchsia-500/35 bg-slate-950 px-2.5 py-1 text-xs text-fuchsia-100 focus:border-fuchsia-400 focus:outline-none"
+                          className="min-w-[120px] flex-1 rounded-lg border border-fuchsia-500/35 bg-slate-950 px-2.5 py-1 text-xs text-fuchsia-100 focus:border-fuchsia-400 focus:outline-none"
                         />
+                        <button
+                          type="button"
+                          disabled={aiSceneLookBusyKey === group.key}
+                          onClick={() => void handleGenerateSceneLook(group.key)}
+                          className="shrink-0 whitespace-nowrap rounded-lg border border-purple-500/40 bg-purple-500/15 px-2 py-1 text-[10.5px] font-semibold text-purple-200 transition hover:bg-purple-500/25 disabled:opacity-50"
+                          title={
+                            language === "bn"
+                              ? "আগের সিন ও ক্যারেক্টারের ফিজিক্যাল অ্যাপিয়ারেন্সের সাথে সামঞ্জস্য রেখে AI দিয়ে Scene Look তৈরি করুন (ওভারল্যাপ ছাড়াই)"
+                              : "Generate continuous, non-overlapping per-character Scene Look with AI"
+                          }
+                        >
+                          {aiSceneLookBusyKey === group.key ? "..." : "✨ AI"}
+                        </button>
                         <select
                           value=""
                           onChange={(e) => {
                             if (e.target.value) updateSceneLookOverride(group.key, e.target.value);
                           }}
-                          className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] text-slate-200"
+                          className="w-[140px] shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] text-slate-200"
                         >
-                          <option value="">{language === "bn" ? "লুক প্রিসেট..." : "Pick Look Preset..."}</option>
+                          <option value="">{language === "bn" ? "লুক প্রিসেট..." : "Look Preset..."}</option>
                           {LOOK_OVERRIDE_PRESETS.map((p, pi) => (
                             <option key={pi} value={p.value}>{language === "bn" ? p.bn : p.en}</option>
                           ))}
@@ -2042,7 +2493,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                           <button
                             type="button"
                             onClick={() => updateSceneLookOverride(group.key, "")}
-                            className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:text-rose-300"
+                            className="shrink-0 whitespace-nowrap rounded-lg border border-slate-700 px-2 py-1 text-[10px] font-semibold text-slate-300 hover:border-rose-500/40 hover:text-rose-300"
                           >
                             {language === "bn" ? "ক্লিয়ার" : "Clear"}
                           </button>
@@ -2221,10 +2672,13 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                     const val = e.target.value as
                                       | ""
                                       | "suggest_title"
-                                      | "polish_visual"
+                                      | "suggest_location"
                                       | "suggest_camera"
                                       | "suggest_motion"
+                                      | "suggest_look"
+                                      | "polish_visual"
                                       | "polish_dialogue"
+                                      | "suggest_duration"
                                       | "split_shot";
                                     if (!val) return;
                                     e.target.value = "";
@@ -2235,22 +2689,31 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                 >
                                   <option value="">{isAiBusy ? "AI Working..." : "✨ AI Assistant..."}</option>
                                   <option value="suggest_title">
-                                    {language === "bn" ? "Shot Title আপডেট (AI)" : "Update Shot Title (AI)"}
+                                    {language === "bn" ? "১. Shot Title (AI)" : "1. Shot Title (AI)"}
                                   </option>
-                                  <option value="polish_visual">
-                                    {language === "bn" ? "Visual Prompt (EN) ঠিক করুন" : "Polish Visual Prompt (EN)"}
+                                  <option value="suggest_location">
+                                    {language === "bn" ? "২. Location (AI)" : "2. Location (AI)"}
                                   </option>
                                   <option value="suggest_camera">
-                                    {language === "bn" ? "Camera Move সাজেস্ট" : "Suggest Camera Move"}
+                                    {language === "bn" ? "৩. Camera Move (AI)" : "3. Camera Move (AI)"}
                                   </option>
                                   <option value="suggest_motion">
-                                    {language === "bn" ? "Character Motion সাজেস্ট" : "Suggest Character Motion"}
+                                    {language === "bn" ? "৪. Character Motion (AI)" : "4. Character Motion (AI)"}
+                                  </option>
+                                  <option value="suggest_look">
+                                    {language === "bn" ? "৫. Look / Wardrobe (AI)" : "5. Look / Wardrobe (AI)"}
+                                  </option>
+                                  <option value="polish_visual">
+                                    {language === "bn" ? "৬. Visual Prompt (EN)" : "6. Visual Prompt (EN)"}
                                   </option>
                                   <option value="polish_dialogue">
-                                    {language === "bn" ? "ডায়লগ সুন্দর করুন" : "Polish Dialogue"}
+                                    {language === "bn" ? "৭. Dialogue Flow (AI)" : "7. Dialogue Flow (AI)"}
+                                  </option>
+                                  <option value="suggest_duration">
+                                    {language === "bn" ? "৮. Duration টাইম (AI)" : "8. Duration Time (AI)"}
                                   </option>
                                   <option value="split_shot">
-                                    {language === "bn" ? "২টি সাব-শটে ভাগ করুন" : "Split into 2 Sub-Shots"}
+                                    {language === "bn" ? "✂ ২টি সাব-শটে ভাগ করুন" : "✂ Split into 2 Sub-Shots"}
                                   </option>
                                 </select>
                               </div>
@@ -2368,15 +2831,32 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                     ? "Look / Wardrobe Override (ঐচ্ছিক — শুধু এই শটের জন্য)"
                                     : "Look / Wardrobe Override (optional — this shot only)"}
                                 </label>
-                                {(scene.lookOverride || "").trim() && (
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => updateScene(scene.id, { lookOverride: undefined })}
-                                    className="text-[10px] text-slate-400 hover:text-rose-300"
+                                    disabled={isAiBusy}
+                                    onClick={() => void handleQuickAiShotAction(scene, "suggest_look")}
+                                    className="rounded border border-purple-500/35 bg-purple-500/15 px-2 py-0.5 text-[10px] font-semibold text-purple-200 transition hover:bg-purple-500/25 disabled:opacity-50"
+                                    title={
+                                      language === "bn"
+                                        ? "শটের কন্টেক্সট বুঝে AI দিয়ে Look / Wardrobe জেনারেট করুন"
+                                        : "Generate a shot-specific Look / Wardrobe override with AI"
+                                    }
                                   >
-                                    {language === "bn" ? "রিসেট" : "Reset to Scene/Global"}
+                                    {isAiBusy
+                                      ? language === "bn" ? "তৈরি হচ্ছে..." : "Generating..."
+                                      : language === "bn" ? "✨ AI লুক" : "✨ AI Look"}
                                   </button>
-                                )}
+                                  {(scene.lookOverride || "").trim() && (
+                                    <button
+                                      type="button"
+                                      onClick={() => updateScene(scene.id, { lookOverride: undefined })}
+                                      className="text-[10px] text-slate-400 hover:text-rose-300"
+                                    >
+                                      {language === "bn" ? "রিসেট" : "Reset to Scene/Global"}
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                               <div className="grid gap-2 sm:grid-cols-12">
                                 <input
@@ -2465,15 +2945,31 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                   <MessageSquare className="h-3.5 w-3.5 text-teal-400" />
                                   {language === "bn" ? "Dialogue Flow (সংলাপ)" : "Dialogue Flow"}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => addDialogue(scene.id)}
-                                  className="text-xs font-semibold text-teal-300 hover:text-teal-200"
-                                >
-                                  + Add Line
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => autoCalcShotDuration(scene)}
+                                    className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                                    title={
+                                      language === "bn"
+                                        ? "এই শটের ডায়লগ ও মোশন দেখে টাইম ডিউরেশন অটো-সেট করুন"
+                                        : "Auto-calculate & set this shot's duration from dialogue & action"
+                                    }
+                                  >
+                                    {language === "bn"
+                                      ? `⏱ টাইম সেট (${scene.durationSec}s)`
+                                      : `⏱ Auto Time (${scene.durationSec}s)`}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => addDialogue(scene.id)}
+                                    className="text-xs font-semibold text-teal-300 hover:text-teal-200"
+                                  >
+                                    + Add Line
+                                  </button>
+                                </div>
                               </div>
-                              {scene.dialogues.map((line) => (
+                              {scene.dialogues.map((line, dIdx) => (
                                 <div
                                   key={line.id}
                                   className="grid gap-2 rounded-xl border border-slate-800/80 bg-slate-950/80 p-2.5 sm:grid-cols-12"
@@ -2550,14 +3046,34 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                         : "Drag bottom corner to resize"
                                     }
                                   />
-                                  <button
-                                    type="button"
-                                    onClick={() => void removeDialogue(scene.id, line.id)}
-                                    className="mt-1.5 flex items-center justify-center self-start rounded-lg text-slate-500 hover:text-rose-400 sm:col-span-1"
-                                    title={language === "bn" ? "লাইন ডিলিট করুন" : "Remove line"}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                                  <div className="flex flex-row items-center justify-end gap-1 self-start sm:col-span-1 sm:flex-col sm:justify-start">
+                                    <button
+                                      type="button"
+                                      disabled={dIdx === 0}
+                                      onClick={() => moveDialogue(scene.id, line.id, "up")}
+                                      className="flex h-5 w-6 items-center justify-center rounded border border-slate-700/80 bg-slate-900 text-slate-300 transition hover:border-teal-500/60 hover:text-teal-300 disabled:cursor-not-allowed disabled:opacity-30"
+                                      title={language === "bn" ? "সংলাপটি উপরে নিন" : "Move dialogue up"}
+                                    >
+                                      <ArrowUp className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={dIdx === scene.dialogues.length - 1}
+                                      onClick={() => moveDialogue(scene.id, line.id, "down")}
+                                      className="flex h-5 w-6 items-center justify-center rounded border border-slate-700/80 bg-slate-900 text-slate-300 transition hover:border-teal-500/60 hover:text-teal-300 disabled:cursor-not-allowed disabled:opacity-30"
+                                      title={language === "bn" ? "সংলাপটি নিচে নিন" : "Move dialogue down"}
+                                    >
+                                      <ArrowDown className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void removeDialogue(scene.id, line.id)}
+                                      className="flex h-5 w-6 items-center justify-center rounded border border-transparent text-slate-500 transition hover:border-rose-500/40 hover:text-rose-400"
+                                      title={language === "bn" ? "লাইন ডিলিট করুন" : "Remove line"}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
                                 </div>
                               ))}
                             </div>

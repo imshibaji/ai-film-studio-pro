@@ -285,7 +285,7 @@ export default function App() {
       time: new Date().toLocaleTimeString(),
       level: "info",
       source: "Studio",
-      message: "AI Film Studio Pro v1.0.151 initialized (27 API providers + multi-model loader + live pricing).",
+      message: "AI Film Studio Pro v1.0.162 initialized (27 API providers + multi-model loader + live pricing).",
     },
   ]);
 
@@ -1510,7 +1510,7 @@ export default function App() {
               language={language}
               currency={currency}
               theme={theme}
-              appVersion="1.0.151"
+              appVersion="1.0.162"
               activeProjectName={activeProjectName}
               activeProjectPath={activeProjectPath}
               autoSaveEnabled={autoSaveEnabled}

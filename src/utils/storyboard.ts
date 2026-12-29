@@ -60,13 +60,38 @@ export interface EffectiveCharacterLook {
  * 3-tier character look resolution: Shot Override > Scene Override > Global Production Bible.
  * Always keeps face/age/identity (ageBuild) from Global Bible so the person stays identical.
  */
+/**
+ * Extracts only the look clause targeting `charName` when an override uses
+ * character-scoped labels like "Piyali: ... | Ashok: ...".
+ * Prevents one character's look override from contaminating another character.
+ */
+export function extractCharacterLookClause(overrideText: string, charName: string): string {
+  const raw = (overrideText || "").trim();
+  if (!raw) return "";
+  const nameClean = (charName || "").trim().toLowerCase();
+  if (!nameClean) return raw;
+  const segments = raw
+    .split(/\s*[|;]\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const labeled = segments.filter((s) => /^[A-Za-z][A-Za-z0-9\s.'-]{0,28}:\s*.+/.test(s));
+  if (labeled.length === 0) {
+    return raw;
+  }
+  const matched = labeled.find((s) => {
+    const prefix = s.slice(0, s.indexOf(":")).trim().toLowerCase();
+    return prefix === nameClean || prefix.includes(nameClean) || nameClean.includes(prefix);
+  });
+  return matched ? matched.slice(matched.indexOf(":") + 1).trim() : "";
+}
+
 export function resolveEffectiveCharacter(
   card: CharacterCard,
   sceneDiv?: ShotDivision,
   shot?: StoryScene
 ): EffectiveCharacterLook {
-  const shotOv = (shot?.lookOverride || "").trim();
-  const sceneOv = (sceneDiv?.lookOverride || "").trim();
+  const shotOv = extractCharacterLookClause(shot?.lookOverride || "", card.name);
+  const sceneOv = extractCharacterLookClause(sceneDiv?.lookOverride || "", card.name);
   const identity = (card.ageBuild || "").trim();
   const globalLook = [card.wardrobe, card.visualSignature].filter(Boolean).join(", ");
   let source: "shot" | "scene" | "global" = "global";
@@ -342,4 +367,77 @@ export function buildDetailedStoryboardMarkdown(
   lines.push("");
 
   return lines.join("\n");
+}
+
+/**
+ * Smart cinematic shot duration estimator (in seconds).
+ * Accounts for dialogue word count, language speaking pace (BN/HI vs EN),
+ * emotion pauses, acting beats, and camera/visual establishing floor.
+ */
+export function estimateShotDurationSec(scene: StoryScene): number {
+  const dialogues = scene.dialogues || [];
+  let dialogueSec = 0;
+  for (const d of dialogues) {
+    const text = (d.text || "").trim();
+    if (!text) continue;
+    const words = text.split(/\s+/).filter(Boolean).length;
+    const lang = d.language || "en";
+    const wps = lang === "bn" || lang === "hi" ? 1.85 : 2.35;
+    const pause = 0.65;
+    const emotionLow = (d.emotion || "").toLowerCase();
+    const slowBeat = /(whisper|intimate|tense|emotional|sad|slow|dramatic|hesitant|soft|introspective|shy|dreamy|romantic)/.test(emotionLow) ? 0.5 : 0;
+    const actionBeat = (d.action || "").trim() ? 0.45 : 0;
+    dialogueSec += words / wps + pause + slowBeat + actionBeat;
+  }
+
+  const camLow = (scene.cameraMove || "").toLowerCase();
+  const visLow = `${scene.title || ""} ${scene.visualPrompt || ""} ${scene.characterMotion || ""}`.toLowerCase();
+  let visualSec = 2.5;
+  if (/(establishing|wide|aerial|drone|flyover|pan|tracking|dolly|crane|montage|reveal|transition|skyline|slow)/.test(`${camLow} ${visLow}`)) {
+    visualSec += 1.5;
+  }
+  if ((scene.characterMotion || "").trim().length > 25) {
+    visualSec += 0.8;
+  }
+  if (/(close-up|extreme|insert|detail|reaction)/.test(`${camLow} ${visLow}`) && dialogueSec === 0) {
+    visualSec = Math.max(2.5, visualSec - 0.5);
+  }
+
+  const raw = dialogueSec > 0 ? Math.max(visualSec, dialogueSec + 1.0) : visualSec;
+  const rounded = Math.round(raw * 2) / 2;
+  return Math.max(2, Math.min(60, rounded));
+}
+
+export function formatMmSs(totalSec: number): string {
+  const s = Math.max(0, Math.round(totalSec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
+
+/**
+ * Recomputes every Scene Division's total durationSec, shot count, and sequential
+ * MM:SS - MM:SS timecode from its child Story Studio shots.
+ */
+export function recomputeShotDivisionsTiming(
+  divisions: ShotDivision[],
+  scenes: StoryScene[]
+): ShotDivision[] {
+  let cursor = 0;
+  return divisions.map((div) => {
+    const groupShots = scenes.filter((s) => s.shotNumber === div.shotNumber);
+    const totalDur =
+      groupShots.length > 0
+        ? Math.round(groupShots.reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0) * 2) / 2
+        : Number(div.durationSec) || 0;
+    const start = cursor;
+    const end = cursor + totalDur;
+    cursor = end;
+    return {
+      ...div,
+      durationSec: Math.round(totalDur),
+      suggestedScenes: groupShots.length > 0 ? groupShots.length : div.suggestedScenes,
+      timecode: `${formatMmSs(start)} - ${formatMmSs(end)}`,
+    };
+  });
 }

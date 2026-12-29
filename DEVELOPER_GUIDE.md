@@ -645,3 +645,51 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
 ### v1.0.121 — Story-First AI Visual Prompt Generation (Scene Title, Location & Dialogue)
 - Updated `handleQuickAiShotAction` in `src/components/StoryStudioView.tsx` to build a **Story-First Context (`storyFirstCtx`)** anchored strictly on: **Parent Scene Title (`act`), Scene Beat, Shot Title, Location, matched Character Sheet details, Camera Move, and Dialogue & Emotions**.
 - Excluded the old/placeholder `visualPrompt` when running **`Polish Visual Prompt (EN)`** and **`Suggest Camera Move`** so the LLM generates fresh, meaning-accurate English visuals instead of repeating generic placeholder text.
+### v1.0.152
+- **AI Look / Wardrobe Override Generator (`StoryStudioView.tsx`)**: Added **`suggest_look`** action to `handleQuickAiShotAction`, added **Suggest Look / Wardrobe (AI)** (`Look / Wardrobe সাজেস্ট (AI)`) to the **AI Quick Action** dropdown, and added a compact **`✨ AI Look`** (`✨ AI লুক`) button inside every shot's **Look / Wardrobe Override** row. Uses shot title, parent scene beat, location, matching Production Bible environment/character locks, existing Scene/Shot look overrides, character motion, dialogues, and neighboring shots to generate a concise English look/wardrobe line with Undo support.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.152`.
+### v1.0.153
+- **Complete Day Mode (`html.light`) Color & Contrast Fixes (`src/index.css`)**: Added high-contrast Day Mode overrides for `purple`, `fuchsia`, `pink`, `indigo`, `sky`, `cyan`, `rose`, `emerald-950`, `teal`, and `amber` text/badges/borders/buttons (fixing the washed-out **`✨ AI Look`** button, **`Look / Wardrobe Override`** label, Scene Look bar, and select dropdowns). Switched Master Storyboard `<pre>` prompt blocks in Day Mode from pitch-dark `#0f172a` to soft light-slate `#eaeef3` with `#0f172a` text and `#cbd5e1` border, and protected solid `/85` buttons with white text.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.153`.
+### v1.0.154
+- **Dialogue Flow Up/Down Reorder (`StoryStudioView.tsx`)**: Added `moveDialogue(sceneId, dialogueId, "up" | "down")` and compact **`↑` / `↓`** reorder buttons stacked cleanly beside the delete button on every Dialogue Flow line (no drag-and-drop). Automatically disabled at first/last position, updates Master Storyboard live, and works with global `Ctrl+Z`/`Ctrl+Y` Undo/Redo.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.154`.
+### v1.0.155
+- **Strict Per-Character Look / Wardrobe Continuity (`storyboard.ts`, `StoryStudioView.tsx`)**:
+  - Added `extractCharacterLookClause()` in `src/utils/storyboard.ts` and updated `resolveEffectiveCharacter()` so character-scoped overrides (`Piyali: ... | Ashok: ...` or `Piyali: ...`) ONLY apply to the matching character — fixing the cross-contamination bug where one character's override leaked onto another character in Master Storyboard `[Bible Lock: ...]` prompts.
+  - Upgraded **`✨ AI Look`** (`suggest_look`) in `StoryStudioView.tsx` to walk backward across prior shots, pull each character's exact last-established look (previous shot > Scene Look > Production Bible), enforce strict continuity (never randomly changing/resetting outfits across consecutive shots), output cleanly labeled `Name: ... | Name2: ...` clauses, and raise the length cap from `260` to `420` chars.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.155`.
+### v1.0.156
+- **Smart & AI Shot / Scene / Full-Storyboard Duration Calculator (`storyboard.ts`, `StoryStudioView.tsx`, `AudienceFlowView.tsx`)**:
+  - Added `estimateShotDurationSec()`, `formatMmSs()`, and `recomputeShotDivisionsTiming()` in `src/utils/storyboard.ts` factoring dialogue word count, speaking pace (BN/HI `1.85` wps vs EN `2.35` wps), emotional pauses, acting beats, and camera/visual floors.
+  - Added **`⏱ Auto Time (Xs)`** right inside every **Dialogue Flow** header (updates shot duration + syncs Scene Division total), **`Suggest Duration (AI)`** (`suggest_duration`) in the **AI Quick Action** dropdown (LLM-calculated shot timing), **`⏱ Time (MM:SS)`** inside every **Scene Group header** (calculates every shot inside that scene & syncs total), and **`⏱ Calc All Time (MM:SS)`** in the top **Story Studio** toolbar (calculates all shots & recomputes every Scene Division's total duration and sequential `MM:SS - MM:SS` timecode).
+  - Updated **Film Concept → Basic Storyline Preview / Scene → Shot Roadmap** (`AudienceFlowView.tsx`) to show the live grand total duration (`MM:SS (Xs)`) and per-scene duration (`Xs`).
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.156`.
+### v1.0.157
+- **Build Fix (`StoryStudioView.tsx`)**: Replaced `group.scenes.reduce(...)` with `group.totalDur` on the per-scene **`⏱ Time`** button, resolving all 6 `TS2339`/`TS7006` errors from `v1.0.156`.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.157`.
+### v1.0.158
+- **Double-Line Scene Header & AI Scene Look Generator (`StoryStudioView.tsx`)**:
+  - Redesigned the **Scene Group header** into a spacious **2-row layout**: Row 1 displays the full wrapping Scene Title (`SCENE X`) + shot count/duration pill without truncation; Row 2 holds the action toolbar (**`⏱ Time`**, **`👗 Scene Look`**, **`Collapse All`**, **`+ Add Shot`**).
+  - Added **`✨ AI Scene Look`** (`handleGenerateSceneLook`) inside the **`👗 Scene Look`** bar to generate continuous, **non-overlapping per-character** (`Name: ... | Name2: ...`) scene-wide wardrobe & character visualization locked to prior scenes/shots and the Production Bible.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.158`.
+### v1.0.159
+- **Single-Line Scene Look Bar Polish (`StoryStudioView.tsx`)**: Kept the **Scene Look Override** bar strictly on one clean horizontal line (`flex-nowrap`) so **`Clear`** never wraps below, and shortened the AI generator button label to compact **`✨ AI`**.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.159`.
+### v1.0.160
+- **Manual Scene Look Refinement & Auto-Seed from Previous Scene's Last Shot (`StoryStudioView.tsx`)**:
+  - Opening an empty **`👗 Scene Look`** bar now automatically pre-fills the **previous scene's last shot `lookOverride`** (falling back to the previous scene's `Scene Look`) as the starting continuity baseline.
+  - Upgraded **`✨ AI`** (`handleGenerateSceneLook`) into two clear modes:
+    - **Refine Manual Input**: When the user has manually written a Scene Look (in Bengali, Hindi, or rough English), AI analyzes and preserves 100% of those manual details and polishes them into crisp, non-overlapping English `Name: ... | Name2: ...` format.
+    - **Continue from Prior Scene**: When empty, AI starts strictly from the previous scene's last shot look and adjusts only what the current scene requires.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.160`.
+### v1.0.161
+- **Compact Collapsed Scene Header & Left-Aligned Expanded Toolbar (`StoryStudioView.tsx`)**:
+  - **Collapsed Scene**: Renders strictly on **1 clean line** maximizing title width, showing only compact right-side badges (`N shots · Xs`, `⏱ MM:SS`, and `👗 Look` when set) — hiding the action toolbar while collapsed.
+  - **Expanded Scene**: Shows the full wrapping Scene Title on Row 1 and aligns the Row 2 action toolbar (**`⏱ Time`**, **`👗 Scene Look`**, **`Collapse All / Expand All`**, **`+ Add Shot`**) starting from the **left** (`justify-start`).
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.161`.
+### v1.0.162
+- **Serial AI Assistant Dropdown + Location Action + Manual-First Priority Rule (`StoryStudioView.tsx`)**:
+  - Reordered the **`✨ AI Assistant...`** dropdown to match the exact top-to-bottom Shot Card layout: **`1. Shot Title`** → **`2. Location`** (NEW!) → **`3. Camera Move`** → **`4. Character Motion`** → **`5. Look / Wardrobe`** → **`6. Visual Prompt (EN)`** → **`7. Dialogue Flow`** → **`8. Duration Time`** → **`✂ Split into 2 Sub-Shots`**.
+  - Added `priorityRule(fieldName, manualText)` across all AI shot actions so manually written text is ALWAYS treated as primary authority and improvised/polished first (including BN/HI/rough EN notes), while empty fields automatically infer continuous values from neighboring shots, parent scene, and Production Bible.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.162`.

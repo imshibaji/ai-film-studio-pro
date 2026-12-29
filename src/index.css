@@ -857,8 +857,9 @@ html.light .storyboard-html-preview code {
   color: #0f766e !important;
 }
 html.light .storyboard-html-preview pre {
-  background-color: #0f172a !important;
-  color: #a7f3d0 !important;
+  background-color: #eaeef3 !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
 }
 html.light .storyboard-html-preview table thead {
   background-color: #e2e8f0 !important;
@@ -913,3 +914,183 @@ html.light mark {
   border-radius: 3px;
 }
 
+/* =====================================================================
+ * v1.0.153 — Complete Day Mode Color Code & Contrast Fixes
+ * Fixes purple, fuchsia, pink, indigo, sky, cyan, rose, amber, emerald
+ * and teal badges, labels, buttons & nested bars in html.light mode.
+ * ===================================================================== */
+
+/* High-contrast accent text across ALL hue families */
+html.light .text-purple-100,
+html.light .text-purple-200 { color: #581c87 !important; }
+html.light .text-purple-300 { color: #6b21a8 !important; }
+html.light .text-purple-400 { color: #7e22ce !important; }
+
+html.light .text-fuchsia-100,
+html.light .text-fuchsia-200 { color: #701a75 !important; }
+html.light .text-fuchsia-300,
+html.light .text-fuchsia-300\/90 { color: #86198f !important; }
+html.light .text-fuchsia-400 { color: #a21caf !important; }
+
+html.light .text-pink-200,
+html.light .text-pink-300 { color: #9d174d !important; }
+html.light .text-pink-400 { color: #be185d !important; }
+
+html.light .text-indigo-100 { color: #312e81 !important; }
+html.light .text-emerald-200\/90 { color: #065f46 !important; }
+html.light .text-emerald-400 { color: #059669 !important; }
+html.light .text-teal-400 { color: #0d9488 !important; }
+html.light .text-amber-400 { color: #b45309 !important; }
+html.light .text-cyan-400 { color: #0e7490 !important; }
+html.light .text-rose-400 { color: #be123c !important; }
+
+/* Tinted badge, button & bar backgrounds in Day Mode */
+html.light .bg-purple-500\/10,
+html.light .bg-purple-500\/15,
+html.light .bg-purple-500\/20,
+html.light .bg-purple-500\/25 {
+  background-color: #f3e8ff !important;
+  border-color: #c084fc !important;
+}
+html.light .hover\:bg-purple-500\/25:hover {
+  background-color: #e9d5ff !important;
+}
+
+html.light .bg-fuchsia-500\/10,
+html.light .bg-fuchsia-500\/15,
+html.light .bg-fuchsia-500\/20,
+html.light .bg-fuchsia-500\/25 {
+  background-color: #fae8ff !important;
+  border-color: #e879f9 !important;
+}
+html.light .bg-fuchsia-950\/20,
+html.light .bg-fuchsia-950\/30,
+html.light .bg-fuchsia-950\/40 {
+  background-color: #fdf4ff !important;
+  border-color: #e879f9 !important;
+}
+
+html.light .bg-pink-500\/15,
+html.light .bg-pink-500\/20 {
+  background-color: #fce7f3 !important;
+  border-color: #f472b6 !important;
+}
+
+html.light .bg-indigo-500\/5,
+html.light .bg-indigo-500\/10,
+html.light .bg-indigo-500\/20,
+html.light .bg-indigo-500\/30 {
+  background-color: #e0e7ff !important;
+  border-color: #818cf8 !important;
+}
+
+html.light .bg-sky-500\/10,
+html.light .bg-sky-500\/15,
+html.light .bg-sky-500\/20 {
+  background-color: #e0f2fe !important;
+  border-color: #38bdf8 !important;
+}
+
+html.light .bg-cyan-500\/5,
+html.light .bg-cyan-500\/10,
+html.light .bg-cyan-500\/15,
+html.light .bg-cyan-500\/20,
+html.light .bg-cyan-500\/25 {
+  background-color: #cffafe !important;
+  border-color: #22d3ee !important;
+}
+
+html.light .bg-rose-500\/10,
+html.light .bg-rose-500\/15,
+html.light .bg-rose-500\/20 {
+  background-color: #ffe4e6 !important;
+  border-color: #fb7185 !important;
+}
+
+html.light .bg-emerald-950\/60,
+html.light .bg-emerald-950\/40,
+html.light .bg-emerald-950\/30 {
+  background-color: #ecfdf5 !important;
+  border-color: #34d399 !important;
+}
+html.light .bg-emerald-500\/25,
+html.light .bg-emerald-500\/30 {
+  background-color: #a7f3d0 !important;
+}
+
+html.light .bg-teal-500\/5 {
+  background-color: #f0fdfa !important;
+}
+html.light .bg-teal-500\/25,
+html.light .bg-teal-500\/30 {
+  background-color: #99f6e4 !important;
+}
+
+html.light .bg-amber-500\/5 {
+  background-color: #fffbeb !important;
+}
+html.light .bg-amber-500\/25,
+html.light .bg-amber-500\/30 {
+  background-color: #fde68a !important;
+}
+
+/* Borders across hue families in Day Mode */
+html.light .border-purple-500\/35,
+html.light .border-purple-500\/40 { border-color: #c084fc !important; }
+html.light .border-fuchsia-500\/25,
+html.light .border-fuchsia-500\/30,
+html.light .border-fuchsia-500\/40 { border-color: #e879f9 !important; }
+html.light .border-emerald-500\/40 { border-color: #34d399 !important; }
+html.light .border-teal-500\/40 { border-color: #2dd4bf !important; }
+html.light .border-amber-500\/40 { border-color: #f59e0b !important; }
+
+/* Solid /85 action buttons keep crisp white text in Day Mode */
+html.light .bg-amber-600\/85,
+html.light .bg-cyan-600\/85,
+html.light .bg-emerald-600\/85,
+html.light .bg-indigo-600\/85,
+html.light .bg-pink-600\/85,
+html.light .bg-teal-600\/85 {
+  color: #ffffff !important;
+}
+html.light .hover\:text-rose-300:hover { color: #be123c !important; }
+html.light .hover\:text-purple-200:hover,
+html.light .hover\:text-purple-300:hover { color: #581c87 !important; }
+html.light .hover\:text-fuchsia-200:hover,
+html.light .hover\:text-fuchsia-300:hover { color: #701a75 !important; }
+html.light .hover\:text-amber-200:hover,
+html.light .hover\:text-amber-300:hover { color: #92400e !important; }
+html.light .hover\:text-emerald-200:hover,
+html.light .hover\:text-emerald-300:hover { color: #065f46 !important; }
+
+/* Story Studio AI Quick Action & Look Override selects read sharply in Day Mode */
+html.light select.text-purple-200 {
+  background-color: #f3e8ff !important;
+  color: #581c87 !important;
+  -webkit-text-fill-color: #581c87 !important;
+  border-color: #c084fc !important;
+}
+html.light select.text-teal-200 {
+  background-color: #f0fdfa !important;
+  color: #115e59 !important;
+  -webkit-text-fill-color: #115e59 !important;
+  border-color: #5eead4 !important;
+}
+html.light select.text-emerald-200 {
+  background-color: #ecfdf5 !important;
+  color: #065f46 !important;
+  -webkit-text-fill-color: #065f46 !important;
+  border-color: #6ee7b7 !important;
+}
+html.light select.text-amber-200 {
+  background-color: #fffbeb !important;
+  color: #78350f !important;
+  -webkit-text-fill-color: #78350f !important;
+  border-color: #fcd34d !important;
+}
+html.light input.text-fuchsia-100 {
+  background-color: #fdf4ff !important;
+  color: #4a044e !important;
+  -webkit-text-fill-color: #4a044e !important;
+  border-color: #e879f9 !important;
+}
