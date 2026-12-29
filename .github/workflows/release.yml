@@ -1,40 +1,98 @@
-name: Build & Release Multi-Platform (Desktop + Web PWA)
+name: CI/CD — Test, Multi-Platform Build & Partial Publish
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag (leave blank to use package.json version, e.g. v1.0.149)"
+        required: false
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  # =========================================================================
+  # PHASE 1: TEST (runs first on every upload / push / PR / manual trigger)
+  # =========================================================================
+  test:
+    name: Phase 1 — Test & Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Production frontend build verification
+        run: npm run build
+
+      - name: Verify version metadata JSON
+        run: |
+          node -e "const p=require('./package.json'), t=require('./src-tauri/tauri.conf.json'); if(p.version!==t.version){console.error('Version mismatch:',p.version,t.version);process.exit(1);} console.log('Version OK:', p.version);"
+
+  # =========================================================================
+  # PHASE 2: MULTI-PLATFORM BUILD (fail-fast: false — one OS never blocks others)
+  # =========================================================================
   build-tauri:
+    name: Phase 2 — Build (${{ matrix.label }})
+    needs: test
+    runs-on: ${{ matrix.platform }}
+    continue-on-error: true
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - label: macOS Apple Silicon (arm64)
+            platform: macos-latest
             target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin
-          - platform: macos-latest
+            artifact_name: release-macos-arm64
+          - label: macOS Intel (x64)
+            platform: macos-latest
             target: x86_64-apple-darwin
             args: --target x86_64-apple-darwin
-          - platform: ubuntu-22.04
+            artifact_name: release-macos-x64
+          - label: Linux (x64 AppImage/deb/rpm)
+            platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             args: ""
-          - platform: windows-latest
+            artifact_name: release-linux-x64
+          - label: Windows (x64 MSI/NSIS)
+            platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: ""
-
-    runs-on: ${{ matrix.platform }}
+            artifact_name: release-windows-x64
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -49,7 +107,7 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: Install Linux dependencies
+      - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
@@ -64,7 +122,6 @@ jobs:
           unzip -o /tmp/ffmpeg.zip -d src-tauri/binaries/
           unzip -o /tmp/ffprobe.zip -d src-tauri/binaries/
           chmod +x src-tauri/binaries/ffmpeg src-tauri/binaries/ffprobe
-          ls -lh src-tauri/binaries/
 
       - name: Bundle built-in FFmpeg & FFprobe (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -74,7 +131,6 @@ jobs:
           tar -xf /tmp/ffmpeg.tar.xz -C /tmp/ff --strip-components=1
           cp /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe src-tauri/binaries/
           chmod +x src-tauri/binaries/ffmpeg src-tauri/binaries/ffprobe
-          ls -lh src-tauri/binaries/
 
       - name: Bundle built-in FFmpeg & FFprobe (Windows)
         if: matrix.platform == 'windows-latest'
@@ -86,30 +142,60 @@ jobs:
           $binDir = Get-ChildItem "$env:TEMP\ff" -Recurse -Directory -Filter "bin" | Select-Object -First 1
           Copy-Item "$($binDir.FullName)\ffmpeg.exe" -Destination "src-tauri/binaries/ffmpeg.exe" -Force
           Copy-Item "$($binDir.FullName)\ffprobe.exe" -Destination "src-tauri/binaries/ffprobe.exe" -Force
-          Get-ChildItem src-tauri/binaries
 
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Build & publish Tauri v2 release
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Tauri v2 Desktop App
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Collect built installers (macOS / Linux)
+        if: matrix.platform != 'windows-latest'
+        run: |
+          mkdir -p built-release
+          find src-tauri/target -path "*/release/bundle/*" -type f \( \
+            -name "*.dmg" -o -name "*.app.tar.gz" -o -name "*.sig" -o \
+            -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o -name "*.tar.gz" \
+          \) -exec cp -v {} built-release/ \;
+          ls -lh built-release/ || true
+
+      - name: Collect built installers (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path built-release | Out-Null
+          Get-ChildItem -Path "src-tauri/target" -Recurse -File -Include "*.msi","*.exe","*.sig","*.zip" |
+            Where-Object { $_.FullName -match "release\\bundle\\" } |
+            ForEach-Object { Copy-Item $_.FullName -Destination "built-release\" -Force }
+          Get-ChildItem built-release
+
+      - name: Upload built artifact
+        uses: actions/upload-artifact@v4
         with:
-          tagName: v__VERSION__
-          releaseName: "AI Film Studio Pro v__VERSION__"
-          releaseBody: "Multi-platform build with built-in FFmpeg & FFprobe (macOS Apple Silicon/Intel, Windows, Linux, and Web PWA). Download the installer for your OS below."
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          name: ${{ matrix.artifact_name }}
+          path: built-release/*
+          if-no-files-found: warn
+          retention-days: 14
 
   build-web-pwa:
+    name: Phase 2 — Build (Web / PWA)
+    needs: test
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -117,11 +203,116 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build Mobile-Responsive Web / PWA bundle
+      - name: Build Web / PWA bundle
         run: npm run build
+
+      - name: Zip Web PWA bundle
+        run: |
+          mkdir -p built-release
+          cd dist && zip -r ../built-release/ai-film-studio-web-pwa.zip . && cd ..
+          ls -lh built-release/
 
       - name: Upload Web PWA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ai-film-studio-web-pwa
-          path: dist/
+          name: release-web-pwa
+          path: built-release/*
+          if-no-files-found: warn
+          retention-days: 14
+
+  # =========================================================================
+  # PHASE 3: PARTIAL-SUCCESS PUBLISH
+  # Publishes every artifact that finished building even if others failed/cancelled.
+  # Re-running a failed build job later will append/update the same release tag.
+  # =========================================================================
+  publish:
+    name: Phase 3 — Publish Available Builds to GitHub Release
+    needs: [test, build-tauri, build-web-pwa]
+    if: |
+      always() &&
+      needs.test.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag & version
+        id: meta
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
+            TAG="${{ github.event.inputs.release_tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v${PKG_VER}"
+          fi
+          echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (version ${PKG_VER})"
+
+      - name: Download all completed build artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: all-artifacts
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Inspect available vs pending builds & generate release notes
+        id: check
+        run: |
+          mkdir -p release-files
+          if [ -d all-artifacts ]; then
+            find all-artifacts -type f -exec cp -v {} release-files/ \;
+          fi
+          COUNT=$(find release-files -type f | wc -l | tr -d ' ')
+          echo "count=${COUNT}" >> "$GITHUB_OUTPUT"
+          echo "Found ${COUNT} finished artifact(s) to publish."
+
+          HAS_MAC_ARM="Pending / Not Built"
+          HAS_MAC_X64="Pending / Not Built"
+          HAS_WIN="Pending / Not Built"
+          HAS_LINUX="Pending / Not Built"
+          HAS_WEB="Pending / Not Built"
+
+          ls release-files/ 2>/dev/null | grep -qiE "aarch64.*\.dmg|arm64.*\.dmg|aarch64.*\.tar\.gz" && HAS_MAC_ARM="Published" || true
+          ls release-files/ 2>/dev/null | grep -qiE "x64.*\.dmg|x86_64.*\.dmg|x86_64.*\.tar\.gz" && HAS_MAC_X64="Published" || true
+          ls release-files/ 2>/dev/null | grep -qiE "\.msi$|\.exe$" && HAS_WIN="Published" || true
+          ls release-files/ 2>/dev/null | grep -qiE "\.AppImage$|\.deb$|\.rpm$" && HAS_LINUX="Published" || true
+          ls release-files/ 2>/dev/null | grep -qiE "web-pwa\.zip$" && HAS_WEB="Published" || true
+
+          cat <<NOTES > release-notes.md
+          ## AI Film Studio Pro ${{ steps.meta.outputs.tag }}
+
+          Published automatically from GitHub Actions (**Test → Build → Partial Publish**).
+          Repository for client auto-updates: \`https://github.com/imshibaji/ai-film-studio-pro\`
+
+          | Platform | Status |
+          | --- | --- |
+          | macOS (Apple Silicon / arm64) | ${HAS_MAC_ARM} |
+          | macOS (Intel / x64) | ${HAS_MAC_X64} |
+          | Windows (x64 MSI / EXE) | ${HAS_WIN} |
+          | Linux (x64 AppImage / deb / rpm) | ${HAS_LINUX} |
+          | Web / PWA Bundle | ${HAS_WEB} |
+
+          > Any platform marked **Pending / Not Built** can be re-run later in GitHub Actions and will automatically attach to this same release.
+          NOTES
+
+      - name: Publish / update GitHub Release with available builds
+        if: steps.check.outputs.count != '0'
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "AI Film Studio Pro ${{ steps.meta.outputs.tag }}"
+          body_path: release-notes.md
+          files: release-files/*
+          draft: false
+          prerelease: false
+          make_latest: "true"
+          fail_on_unmatched_files: false
