@@ -1,4 +1,4 @@
-import { AudienceProfile, StoryScene } from "../types/studio";
+import { AudienceProfile, CharacterCard, ShotDivision, StoryScene } from "../types/studio";
 
 function formatTimecode(totalSec: number): string {
   const mins = Math.floor(totalSec / 60);
@@ -48,9 +48,145 @@ export function computeSceneShotLabels(
   return map;
 }
 
+export interface EffectiveCharacterLook {
+  name: string;
+  identity: string;
+  lookDescription: string;
+  source: "shot" | "scene" | "global";
+  summary: string;
+}
+
+/**
+ * 3-tier character look resolution: Shot Override > Scene Override > Global Production Bible.
+ * Always keeps face/age/identity (ageBuild) from Global Bible so the person stays identical.
+ */
+export function resolveEffectiveCharacter(
+  card: CharacterCard,
+  sceneDiv?: ShotDivision,
+  shot?: StoryScene
+): EffectiveCharacterLook {
+  const shotOv = (shot?.lookOverride || "").trim();
+  const sceneOv = (sceneDiv?.lookOverride || "").trim();
+  const identity = (card.ageBuild || "").trim();
+  const globalLook = [card.wardrobe, card.visualSignature].filter(Boolean).join(", ");
+  let source: "shot" | "scene" | "global" = "global";
+  let lookDescription = globalLook;
+  if (shotOv) {
+    source = "shot";
+    lookDescription = globalLook ? `${shotOv} (overrides default look; keep same face/hair)` : shotOv;
+  } else if (sceneOv) {
+    source = "scene";
+    lookDescription = globalLook ? `${sceneOv} (scene look; keep same face/hair)` : sceneOv;
+  }
+  const parts = [card.name, identity, lookDescription].filter(Boolean);
+  return {
+    name: card.name,
+    identity,
+    lookDescription,
+    source,
+    summary: parts.join(", "),
+  };
+}
+
+export interface BibleMatchSummary {
+  characters: string[];
+  environments: string[];
+  props: string[];
+  lockClause: string;
+  overrideSource: "shot" | "scene" | "none";
+}
+
+/** Matches Production Bible Characters, Environments & Hero Props to a shot (respecting Scene/Shot overrides). */
+export function getBibleMatchesForShot(
+  sc: StoryScene,
+  audience: AudienceProfile,
+  shotDivisions: ShotDivision[] = []
+): BibleMatchSummary {
+  const titleLo = (sc.title || "").toLowerCase();
+  const locLo = (sc.location || "").toLowerCase();
+  const visLo = (sc.visualPrompt || "").toLowerCase();
+  const speakersLo = sc.dialogues.map((d) => (d.speaker || "").toLowerCase());
+  const dlgTextLo = sc.dialogues.map((d) => (d.text || "").toLowerCase()).join(" ");
+
+  const matchedChars = (audience.characterCards || []).filter((c) => {
+    const nm = (c.name || "").trim().toLowerCase();
+    if (!nm) return false;
+    return (
+      speakersLo.some((sp) => sp.includes(nm)) ||
+      titleLo.includes(nm) ||
+      visLo.includes(nm)
+    );
+  });
+
+  const matchedEnvs = (audience.environmentCards || []).filter((e) => {
+    const nm = (e.name || "").trim().toLowerCase();
+    if (!nm) return false;
+    return locLo.includes(nm) || nm.includes(locLo) || titleLo.includes(nm);
+  });
+
+  const matchedCharNamesLo = matchedChars.map((c) => (c.name || "").trim().toLowerCase());
+  const matchedProps = (audience.propCards || []).filter((p) => {
+    const nm = (p.name || "").trim().toLowerCase();
+    const ub = (p.usedBy || "").trim().toLowerCase();
+    if (!nm) return false;
+    return (
+      titleLo.includes(nm) ||
+      visLo.includes(nm) ||
+      dlgTextLo.includes(nm) ||
+      (ub.length > 0 && matchedCharNamesLo.some((cn) => ub.includes(cn) || cn.includes(ub)))
+    );
+  });
+
+  const parentDiv = sc.shotNumber
+    ? shotDivisions.find((d) => d.shotNumber === sc.shotNumber)
+    : undefined;
+  const overrideSource: "shot" | "scene" | "none" = (sc.lookOverride || "").trim()
+    ? "shot"
+    : (parentDiv?.lookOverride || "").trim()
+    ? "scene"
+    : "none";
+
+  const parts: string[] = [];
+  if (matchedChars.length > 0) {
+    parts.push(
+      `Cast: ${matchedChars
+        .map((c) => resolveEffectiveCharacter(c, parentDiv, sc).summary)
+        .join(" | ")}`
+    );
+  } else if (overrideSource !== "none") {
+    const ovText = (overrideSource === "shot" ? sc.lookOverride : parentDiv?.lookOverride)?.trim() || "";
+    if (ovText) parts.push(`Look Override (${overrideSource}): ${ovText}`);
+  }
+  if (matchedEnvs.length > 0) {
+    parts.push(
+      `Set: ${matchedEnvs
+        .map((e) =>
+          [e.name, e.timeOfDay, e.weatherMood, e.lightingDetails].filter(Boolean).join(", ")
+        )
+        .join(" | ")}`
+    );
+  }
+  if (matchedProps.length > 0) {
+    parts.push(
+      `Props: ${matchedProps
+        .map((p) => [p.name, p.materialColor, p.conditionEra].filter(Boolean).join(", "))
+        .join(" | ")}`
+    );
+  }
+
+  return {
+    characters: matchedChars.map((c) => c.name).filter(Boolean),
+    environments: matchedEnvs.map((e) => e.name).filter(Boolean),
+    props: matchedProps.map((p) => p.name).filter(Boolean),
+    lockClause: parts.length > 0 ? `[Bible Lock: ${parts.join(" ; ")}]` : "",
+    overrideSource,
+  };
+}
+
 export function buildDetailedStoryboardMarkdown(
   scenes: StoryScene[],
-  audience: AudienceProfile
+  audience: AudienceProfile,
+  shotDivisions: ShotDivision[] = []
 ): string {
   const totalSec = scenes.reduce((sum, s) => sum + (s.durationSec || 5), 0);
   const title = audience.productName || audience.brandName || "Untitled AI Film";
@@ -139,17 +275,25 @@ export function buildDetailedStoryboardMarkdown(
       ? ` Strict continuity lock: match character face, hair, wardrobe, props, room layout, time of day, lighting direction, and color grade from ${prevLbl} Last Frame.`
       : " Establish consistent character appearance, wardrobe, lighting direction, color grade, and set layout from Production Bible for all following shots.";
 
+    const bibleMatch = getBibleMatchesForShot(sc, audience, shotDivisions);
+    const hasInlineLock = /\[Bible Lock:/i.test(sc.visualPrompt || "");
+    const liveBibleSuffix = !hasInlineLock && bibleMatch.lockClause ? ` ${bibleMatch.lockClause}` : "";
+    const cleanedVisual = hasInlineLock
+      ? (sc.visualPrompt || "").replace(/\s*\[Bible Lock:[\s\S]*?\]/gi, "").trim()
+      : sc.visualPrompt;
+    const effectiveBibleSuffix = bibleMatch.lockClause ? ` ${bibleMatch.lockClause}` : liveBibleSuffix;
+
     lines.push("**Image / Keyframe Prompt:**");
     lines.push("```text");
     lines.push(
-      `${sc.visualPrompt}. Setting: ${sc.location}. Camera: ${sc.cameraMove}.${motionCue}${actionCue}${continuityLock}`
+      `${cleanedVisual}. Setting: ${sc.location}. Camera: ${sc.cameraMove}.${motionCue}${actionCue}${effectiveBibleSuffix}${continuityLock}`
     );
     lines.push("```");
     lines.push("");
     lines.push("**Video Generation Prompt (Image-to-Video):**");
     lines.push("```text");
     lines.push(
-      `Animate keyframe smoothly over ${dur}s (${sc.cameraMove}). ${sc.visualPrompt}.${motionCue}${actionCue} Natural physics, steady cinematic lighting, 24fps.${
+      `Animate keyframe smoothly over ${dur}s (${sc.cameraMove}). ${cleanedVisual}.${motionCue}${actionCue}${effectiveBibleSuffix} Natural physics, steady cinematic lighting, 24fps.${
         prevLbl ? ` Seamless transition from ${prevLbl} Last Frame with zero visual jump.` : ""
       }`
     );

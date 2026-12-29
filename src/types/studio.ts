@@ -101,6 +101,7 @@ export interface ShotDivision {
   suggestedScenes: number;
   camera: string;
   beat: string;
+  lookOverride?: string;
 }
 
 export interface StoryScene {
@@ -112,6 +113,7 @@ export interface StoryScene {
   visualPrompt: string;
   cameraMove: string;
   characterMotion?: string;
+  lookOverride?: string;
   durationSec: number;
   dialogues: DialogueLine[];
 }
@@ -289,6 +291,6 @@ export interface TauriCommandResult {
   output_path?: string | null;
 }
 
-export const APP_VERSION = "1.0.141";
+export const APP_VERSION = "1.0.151";
 export const APP_NAME = "AI Film Studio Pro";
 export const USD_TO_INR_RATE = 92.86;

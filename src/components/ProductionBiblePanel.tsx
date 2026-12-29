@@ -30,6 +30,20 @@ export interface ProductionBiblePanelProps {
 
 type BibleTab = "characters" | "environments" | "props" | "plot";
 
+
+const PLOT_BEAT_SUGGESTIONS: { labelEn: string; labelBn: string; title: string; summary: string }[] = [
+  { labelEn: "Opening Hook (Visual Mystery)", labelBn: "ওপেনিং হুক (রহস্যময় শুরু)", title: "Opening Hook", summary: "A gripping visual moment introduces the world, tone, and protagonist's quiet tension." },
+  { labelEn: "Inciting Incident (Life Changes)", labelBn: "মূল ঘটনা (গল্পের মোড় শুরু)", title: "Inciting Incident", summary: "An unexpected call, letter, or encounter shatters the protagonist's routine." },
+  { labelEn: "Romantic Spark / First Meeting", labelBn: "রোমান্টিক প্রথম দেখা", title: "First Meeting", summary: "Two worlds collide with an unspoken spark and lingering eye contact." },
+  { labelEn: "Rising Conflict / Obstacle", labelBn: "সংঘাত ও বাধা বৃদ্ধি", title: "Rising Conflict", summary: "Stakes escalate as opposing goals, misunderstanding, or external pressure mounts." },
+  { labelEn: "Secret Reveal / Betrayal Twist", labelBn: "গোপন সত্য / বিশ্বাসঘাতকতা", title: "Shocking Twist", summary: "A buried truth or betrayal surfaces, flipping everything the audience believed." },
+  { labelEn: "Midpoint Reversal", labelBn: "মিডপয়েন্ট পরিবর্তন", title: "Midpoint Shift", summary: "A bold decision or irreversible event forces the lead to change strategy." },
+  { labelEn: "Dark Night of the Soul", labelBn: "গভীর সংকট ও হতাশা", title: "Lowest Point", summary: "Alone and defeated, the protagonist confronts their deepest fear before rising again." },
+  { labelEn: "Final Showdown / Climax", labelBn: "চূড়ান্ত সংঘাত / ক্লাইম্যাক্স", title: "Final Climax", summary: "Everything converges in a high-stakes emotional or physical confrontation." },
+  { labelEn: "Emotional Resolution / Ending", labelBn: "আবেগঘন সমাপ্তি", title: "Resolution", summary: "The conflict settles into warmth, acceptance, and a memorable final image." },
+  { labelEn: "Cliffhanger Ending (Sequel Hook)", labelBn: "ক্লিফহ্যাঙ্গার সমাপ্তি", title: "Cliffhanger", summary: "A subtle last-second clue leaves the door wide open for the next chapter." },
+];
+
 const BEAT_META: Record<PlotBeatType, { labelEn: string; labelBn: string; cls: string }> = {
   beginning: { labelEn: "Beginning", labelBn: "শুরু (Beginning)", cls: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" },
   conflict: { labelEn: "Conflict", labelBn: "দ্বন্দ্ব (Conflict)", cls: "border-amber-500/40 bg-amber-500/10 text-amber-300" },
@@ -282,6 +296,17 @@ const ENV_WEATHER_MOOD_GROUPS: PresetGroup[] = [
       { value: "Snowy / Winter Chill", bn: "তুষারাবৃত / কনকনে শীত" },
     ],
   },
+  {
+    labelEn: "Atmospheric & Cinema Weather",
+    labelBn: "সিনেম্যাটিক আবহাওয়া ও মুড",
+    options: [
+      { value: "Neon cyberpunk rain glistening on wet asphalt streets", bn: "নিওন ভেজা রাস্তা ও রাতের বৃষ্টি" },
+      { value: "Heavy monsoon downpour with rolling thunder and mist", bn: "প্রবল বর্ষা, মেঘ ও কুয়াশা" },
+      { value: "Warm golden desert dust haze with drifting particles", bn: "মরুভূমির সোনালি ধূলিঝড় ও আবছা আলো" },
+      { value: "Crisp winter snowfall with soft breath vapor in the air", bn: "শীতের তুষারপাত ও ঠান্ডা কুয়াশা" },
+      { value: "Quiet humid summer dusk with cicadas and warm breeze", bn: "গ্রীষ্মের নীরব স্নিগ্ধ সন্ধ্যা" },
+    ],
+  },
 ];
 
 const ENV_LIGHTING_SET_GROUPS: PresetGroup[] = [
@@ -323,133 +348,262 @@ const ENV_LIGHTING_SET_GROUPS: PresetGroup[] = [
       { value: "Dramatic rim lighting, volumetric smoke & dynamic dust", bn: "হিরো রিম লাইট, ধোঁয়া ও অ্যাকশন পরিবেশ" },
     ],
   },
+  {
+    labelEn: "Dramatic & Practical Cinema Lighting",
+    labelBn: "ড্রামাটিক ও প্র্যাক্টিক্যাল সিনেমা লাইটিং",
+    options: [
+      { value: "Volumetric fog light shafts streaming through tall windows", bn: "জানালা দিয়ে কুয়াশার ভেতর আলোর রশ্মি" },
+      { value: "Warm practical tungsten desk lamp with deep noir shadows", bn: "টেবিল ল্যাম্পের উষ্ণ আলো ও গভীর ছায়া" },
+      { value: "Candlelit warm flickering shadows across faces and walls", bn: "মোমবাতির কাঁপতে থাকা উষ্ণ আলো" },
+      { value: "Harsh overhead office fluorescent lights with cool green cast", bn: "অফিসের তীব্র ফ্লুরোসেন্ট সাদা আলো" },
+      { value: "Dappled golden sunlight filtering through dense forest leaves", bn: "গাছের পাতার ফাঁক দিয়ে পড়া রোদ" },
+      { value: "Silvery moonlit rim light outlining silhouettes in darkness", bn: "চাঁদের রূপালি রিম লাইট ও সিলুয়েট" },
+    ],
+  },
 ];
 
 const CHAR_AGE_BUILD_GROUPS: PresetGroup[] = [
   {
-    labelEn: "Young Adults (20–32)",
-    labelBn: "তরুণ-তরুণী (২০–৩২)",
+    labelEn: "Women — Young & Adult (Beauty & Build)",
+    labelBn: "মহিলা — তরুণী ও প্রাপ্তবয়স্ক (সৌন্দর্য ও গড়ন)",
     options: [
-      { value: "23, slim, graceful posture, expressive eyes", bn: "২৩ বছর, ছিপছিপে ও মায়াবী চোখ" },
-      { value: "26, average slim build, natural confident stance", bn: "২৬ বছর, স্বাভাবিক ছিপছিপে ও আত্মবিশ্বাসী" },
-      { value: "29, lean athletic build, alert sharp posture", bn: "২৯ বছর, ফিট ও তীক্ষ্ণ গড়ন" },
-      { value: "32, well-built normal physique, broad shoulders", bn: "৩২ বছর, সুগঠিত ও সাধারণ পেশিবহুল" },
+      { value: "23, beautiful young Bengali woman, slim graceful posture, expressive eyes", bn: "২৩, সুন্দরী বাঙালি তরুণী, ছিপছিপে ও মায়াবী চোখ" },
+      { value: "26, stunning Indian woman, natural radiant glow, poised hourglass silhouette", bn: "২৬, অপরূপা ভারতীয় নারী, উজ্জ্বল ত্বক ও সুগঠিত গড়ন" },
+      { value: "28, athletic fit woman, confident upright stance, sharp elegant features", bn: "২৮, ফিট অ্যাথলেটিক নারী, আত্মবিশ্বাসী ভঙ্গি" },
+      { value: "30, petite charming woman, soft warm smile, delicate graceful frame", bn: "৩০, মিষ্টি কোমল গড়নের নারী, স্নিগ্ধ হাসি" },
+      { value: "34, dignified graceful mature woman, poised classic beauty", bn: "৩৪, পরিণত ও অভিজাত সুন্দরী নারী" },
     ],
   },
   {
-    labelEn: "Mature & Senior (35–65+)",
-    labelBn: "পরিণত ও প্রবীণ (৩৫–৬৫+)",
+    labelEn: "Men — Young & Adult (Handsome & Build)",
+    labelBn: "পুরুষ — তরুণ ও প্রাপ্তবয়স্ক (হ্যান্ডসাম ও গড়ন)",
     options: [
-      { value: "38, composed mature build, calm authoritative presence", bn: "৩৮ বছর, গম্ভীর ও পরিণত ব্যক্তিত্ব" },
-      { value: "48, sturdy middle-aged build, warm weathered face", bn: "৪৮ বছর, মধ্যবয়স্ক ও অভিজ্ঞ মুখ" },
-      { value: "62, silver-haired elder, dignified slightly stooped posture", bn: "৬২ বছর, পাকা চুল ও প্রবীণ অভিজাত ভাব" },
+      { value: "25, handsome young South Asian man, lean athletic build, charming smile", bn: "২৫, হ্যান্ডসাম তরুণ, ফিট গড়ন ও আকর্ষণীয় হাসি" },
+      { value: "29, sharp-featured handsome hero, broad shoulders, calm intense gaze", bn: "২৯, হ্যান্ডসাম হিরো লুক, চওড়া কাঁধ ও স্থির দৃষ্টি" },
+      { value: "32, well-built normal masculine physique, confident steady posture", bn: "৩২, সুগঠিত স্বাভাবিক পুরুষালি গড়ন ও আত্মবিশ্বাসী" },
+      { value: "30, muscular action-hero build, strong jawline, heroic presence", bn: "৩০, পেশিবহুল অ্যাকশন হিরো গড়ন ও দৃঢ় চোয়াল" },
+      { value: "36, rugged charismatic man, tall frame, commanding executive stance", bn: "৩৬, ব্যক্তিত্বসম্পন্ন লম্বা ও প্রভাবশালী পুরুষ" },
     ],
   },
   {
-    labelEn: "Youth / Action Builds",
-    labelBn: "কিশোর / অ্যাকশন গড়ন",
+    labelEn: "Mature & Senior (38–70+)",
+    labelBn: "পরিণত ও প্রবীণ (৩৮–৭০+)",
     options: [
-      { value: "18, youthful energetic build, bright curious expression", bn: "১৮ বছর, প্রাণবন্ত ও তরুণ" },
-      { value: "30, muscular action-hero build, strong jawline", bn: "৩০ বছর, শক্তিশালী অ্যাকশন হিরো গড়ন" },
+      { value: "42, composed mature woman, warm eyes, graceful regal presence", bn: "৪২, শান্ত পরিণত নারী, অভিজাত উপস্থিতি" },
+      { value: "48, sturdy middle-aged man, weathered wise face, steady voice energy", bn: "৪৮, মধ্যবয়স্ক অভিজ্ঞ পুরুষ, দৃঢ় ব্যক্তিত্ব" },
+      { value: "62, silver-haired elder, dignified calm posture, kind wrinkled eyes", bn: "৬২, পাকা চুল, প্রবীণ অভিজাত ও স্নেহময় মুখ" },
+    ],
+  },
+  {
+    labelEn: "Youth / Child / Teen",
+    labelBn: "কিশোর / শিশু / কলেজ স্টুডেন্ট",
+    options: [
+      { value: "8, cheerful expressive child, bright curious eyes, energetic posture", bn: "৮, প্রাণবন্ত শিশু, উজ্জ্বল কৌতূহলী চোখ" },
+      { value: "18, youthful college student, slim energetic build, bright open expression", bn: "১৮, প্রাণবন্ত কলেজ ছাত্র/ছাত্রী" },
+    ],
+  },
+  {
+    labelEn: "Ethnicity & Complexion Cues",
+    labelBn: "জাতিসত্তা ও ত্বকের রঙ (ইন্ডিয়ান / গ্লোবাল)",
+    options: [
+      { value: "Bengali / East Indian heritage, warm light-brown radiant skin tone", bn: "বাঙালি / পূর্ব ভারতীয়, উজ্জ্বল শ্যামলা-ফর্সা ত্বক" },
+      { value: "North Indian heritage, fair-wheatish complexion, classic sharp features", bn: "উত্তর ভারতীয়, গমের রঙের ত্বক ও তীক্ষ্ণ গড়ন" },
+      { value: "South Indian heritage, rich dusky glowing skin tone, expressive dark eyes", bn: "দক্ষিণ ভারতীয়, দীপ্তিময় শ্যামলা ত্বক ও মায়াবী চোখ" },
+      { value: "Northeast Indian heritage, porcelain warm tone, fine delicate features", bn: "উত্তর-পূর্ব ভারতীয়, কোমল ত্বক ও স্নিগ্ধ মুখাবয়ব" },
     ],
   },
 ];
 
 const CHAR_WARDROBE_GROUPS: PresetGroup[] = [
   {
-    labelEn: "Casual & Everyday",
-    labelBn: "সাধারণ ও দৈনন্দিন পোশাক",
+    labelEn: "Indian Traditional — Women",
+    labelBn: "ভারতীয় ঐতিহ্যবাহী — মহিলা",
     options: [
-      { value: "Soft cotton t-shirt and dark relaxed jeans", bn: "কটন টি-শার্ট ও ডার্ক জিন্স" },
-      { value: "Crisp white shirt with rolled sleeves and chinos", bn: "সাদা শার্ট ও চিনোস প্যান্ট" },
-      { value: "Cozy knitted sweater over casual trousers", bn: "হালকা সোয়েটার ও ট্রাউজার" },
+      { value: "Classic Bengali Tant / Jamdani cotton saree with red border, matching blouse", bn: "বাঙালি তাঁত/জামদানি শাড়ি, লাল পাড় ও ব্লাউজ" },
+      { value: "Royal Banarasi / Kanjeevaram silk saree in rich jewel tone with zari border", bn: "বেনারসি / কাঞ্জিভরম সিল্ক শাড়ি ও জরি পাড়" },
+      { value: "Embroidered Anarkali / Salwar Kameez with flowing sheer dupatta", bn: "এমব্রয়ডারি আনারকলি / সালোয়ার কামিজ ও ওড়না" },
+      { value: "Modern cotton kurti with palazzo pants and light dupatta", bn: "আধুনিক কুর্তি ও প্লাজো প্যান্ট" },
+      { value: "Grand festive bridal Lehenga Choli with intricate gold embroidery", bn: "উৎসব / কনের জমকালো লেহেঙ্গা চোলি" },
     ],
   },
   {
-    labelEn: "Traditional / Ethnic",
-    labelBn: "ঐতিহ্যবাহী ও দেশীয় পোশাক",
+    labelEn: "Indian Traditional — Men",
+    labelBn: "ভারতীয় ঐতিহ্যবাহী — পুরুষ",
     options: [
-      { value: "Elegant handloom cotton saree, minimal jewelry", bn: "সুন্দর সুতির শাড়ি ও হালকা গয়না" },
-      { value: "Festive silk saree in deep jewel tone", bn: "উৎসবের সিল্ক শাড়ি" },
-      { value: "Classic kurta-pajama in muted earthy color", bn: "সাদামাটা পাঞ্জাবি-পায়জামা" },
+      { value: "Crisp ivory cotton Kurta-Pajama with tailored Nehru jacket", bn: "সাদা কটন পাঞ্জাবি-পায়জামা ও নেহরু জ্যাকেট" },
+      { value: "Traditional Bengali Dhuti and silk Panjabi festive attire", bn: "বাঙালি ঐতিহ্যবাহী ধুতি ও সিল্ক পাঞ্জাবি" },
+      { value: "Royal embroidered Sherwani with silk stole / dupatta", bn: "রাজকীয় শেরওয়ানি ও সিল্ক স্টোল" },
+      { value: "South Indian white silk Veshti (dhoti) with gold border and crisp shirt", bn: "দক্ষিণ ভারতীয় ভেস্তি/ধোতি ও ফরমাল শার্ট" },
+      { value: "Casual linen short kurta with rolled sleeves and dark jeans", bn: "ক্যাজুয়াল লিনেন কুর্তা ও ডার্ক জিন্স" },
     ],
   },
   {
-    labelEn: "Corporate, Office & Formal",
-    labelBn: "অফিস ও ফরমাল পোশাক",
+    labelEn: "Profession & Uniforms",
+    labelBn: "পেশা ও ইউনিফর্ম (ডাক্তার, পুলিশ, উকিল...)",
     options: [
-      { value: "Tailored dark blazer, crisp shirt, minimalist watch", bn: "ডার্ক ব্লেজার, ফরমাল শার্ট ও ঘড়ি" },
-      { value: "Smart office blouse with high-waist trousers", bn: "স্মার্ট অফিস টপ ও ফরমাল প্যান্ট" },
-      { value: "Sharp three-piece charcoal business suit", bn: "চারকোল ফরমাল বিজনেস স্যুট" },
+      { value: "Doctor white lab coat over formal wear with stethoscope around neck", bn: "ডাক্তারের সাদা অ্যাপ্রোন ও স্টেথোস্কোপ" },
+      { value: "Advocate black tailored coat, white neck band and formal trousers", bn: "আইনজীবীর কালো কোট ও সাদা ব্যান্ড" },
+      { value: "Indian Police / Inspector khaki uniform with badges, belt and cap", bn: "পুলিশ/ইন্সপেক্টরের খাকি ইউনিফর্ম ও ব্যাজ" },
+      { value: "Chef crisp white double-breasted jacket, dark apron and kitchen towel", bn: "শেফের সাদা জ্যাকেট ও অ্যাপ্রোন" },
+      { value: "Corporate executive tailored charcoal three-piece suit and silk tie", bn: "কর্পোরেট থ্রি-পিস স্যুট ও টাই" },
+      { value: "Teacher / Professor neat cotton saree or formal shirt with glasses", bn: "শিক্ষক/অধ্যাপকের মার্জিত ফরমাল পোশাক" },
+      { value: "Tech founder / Engineer smart-casual blazer over crewneck t-shirt", bn: "ইঞ্জিনিয়ার/ফাউন্ডার স্মার্ট-ক্যাজুয়াল ব্লেজার" },
     ],
   },
   {
-    labelEn: "Nightwear & Relaxed Home",
-    labelBn: "ঘরোয়া ও রাতের পোশাক",
+    labelEn: "Modern, Casual & Evening",
+    labelBn: "আধুনিক, ক্যাজুয়াল ও পার্টি পোশাক",
     options: [
-      { value: "Soft silk nightgown / relaxed loungewear", bn: "নরম সিল্ক নাইটড্রেস / ঘরোয়া পোশাক" },
-      { value: "Comfortable cotton pajama set, barefoot", bn: "আরামদায়ক সুতির পায়জামা সেট" },
+      { value: "Soft cotton t-shirt, dark relaxed jeans and clean sneakers", bn: "কটন টি-শার্ট, ডার্ক জিন্স ও স্নিকার্স" },
+      { value: "Crisp white shirt with rolled sleeves and fitted chinos", bn: "সাদা শার্ট ও ফিট চিনোস প্যান্ট" },
+      { value: "Elegant evening cocktail gown / satin slit dress with heels", bn: "পার্টি/ইভনিং গাউন ও হিল" },
+      { value: "Breezy floral summer sundress / stylish western midi dress", bn: "ফ্লোরাল সামার ড্রেস / ওয়েস্টার্ন মিডি" },
+      { value: "Smart office blouse with high-waist tailored trousers", bn: "স্মার্ট অফিস টপ ও হাই-ওয়েস্ট ট্রাউজার" },
+      { value: "Athletic gym activewear / hoodie and joggers", bn: "জিম অ্যাক্টিভওয়্যার / হুডি ও জগার্স" },
     ],
   },
   {
-    labelEn: "Action, Outdoor & Jacket",
-    labelBn: "অ্যাকশন ও আউটডোর পোশাক",
+    labelEn: "Heroic, Period, Action & Custom Reference",
+    labelBn: "হিরোইক, ঐতিহাসিক, অ্যাকশন ও রেফারেন্স ড্রেস",
     options: [
-      { value: "Dark leather/rain jacket over t-shirt, sturdy boots", bn: "ডার্ক জ্যাকেট ও বুট" },
-      { value: "Athletic hoodie, cargo pants, running sneakers", bn: "স্পোর্টস হুডি ও কার্গো প্যান্ট" },
+      { value: "Heroic tactical leather jacket, fitted dark tee, utility belt and combat boots", bn: "হিরোইক লেদার জ্যাকেট ও কমব্যাট বুট" },
+      { value: "Period royal warrior armor / embroidered cloak over traditional tunic", bn: "ঐতিহাসিক রাজকীয় বর্ম ও চাদর" },
+      { value: "Classic noir long trench coat over dark turtleneck and boots", bn: "গোয়েন্দা/নয়ার লং ট্রেঞ্চ কোট" },
+      { value: "Futuristic sleek sci-fi suit with subtle glowing trim panels", bn: "ফিউচারিস্টিক সাই-ফাই স্যুট" },
+      { value: "Custom / Reference Dress — match exact outfit from attached Character Reference Sheet", bn: "কাস্টম/রেফারেন্স ড্রেস (অ্যাটাচড ছবি অনুযায়ী)" },
+    ],
+  },
+  {
+    labelEn: "Western Classic, Red Carpet & Streetwear",
+    labelBn: "ওয়েস্টার্ন ড্রেস, রেড কার্পেট ও স্ট্রিটওয়্যার",
+    options: [
+      { value: "Black peak-lapel tuxedo, crisp white pleated shirt, silk bow tie and patent shoes", bn: "ব্ল্যাক টাক্সিডো, বো-টাই ও ফরমাল জুতো" },
+      { value: "Bespoke double-breasted navy wool suit with pocket square and leather oxfords", bn: "ডাবল-ব্রেস্টেড নেভি স্যুট ও পকেট স্কয়ার" },
+      { value: "Sleek champagne satin slip dress with delicate spaghetti straps and heels", bn: "স্যাটিন স্লিপ ড্রেস ও স্টিলেটো হিল" },
+      { value: "Classic A-line white lace bridal gown with flowing tulle veil", bn: "ওয়েস্টার্ন লেস ব্রাইডাল গাউন ও ভেল" },
+      { value: "Cropped black leather biker jacket over fitted top, ripped slim jeans and boots", bn: "লেদার বাইকার জ্যাকেট, জিন্স ও বুট" },
+      { value: "Tailored power blazer over silk camisole with high-waist pencil skirt", bn: "পাওয়ার ব্লেজার ও পেন্সিল স্কার্ট" },
+      { value: "Flowing bohemian floral maxi dress with denim vest and sandals", bn: "বোহেমিয়ান ফ্লোরাল ম্যাক্সি ড্রেস" },
+      { value: "90s vintage oversized streetwear hoodie, cargo trousers and retro sneakers", bn: "ভিন্টেজ স্ট্রিটওয়্যার হুডি ও স্নিকার্স" },
+      { value: "Camel cashmere overcoat draped over charcoal turtleneck and tailored trousers", bn: "ক্যামেল ওভারকোট ও টার্টলনেক" },
+      { value: "Resort white linen button-down shirt, relaxed beige shorts and loafers", bn: "রিসর্ট লিনেন শার্ট ও লোফার" },
+    ],
+  },
+  {
+    labelEn: "Home, Sleepwear & Minimal/Artistic States",
+    labelBn: "ঘরোয়া, রাতের পোশাক ও মিনিমাল/আর্টিস্টিক স্টেট",
+    options: [
+      { value: "Soft silk nightgown / relaxed satin loungewear, barefoot", bn: "নরম সিল্ক নাইটড্রেস / ঘরোয়া লাউঞ্জওয়্যার" },
+      { value: "Comfortable cotton pajama set / loose home kurti, barefoot", bn: "আরামদায়ক সুতির পায়জামা সেট / ঘরোয়া কুর্তি" },
+      { value: "Draped silk robe loosely tied over shoulders (intimate home morning mood)", bn: "সিল্ক রোব / খোলা কাঁধের ঘরোয়া ভঙ্গি" },
+      { value: "Shirtless / bare-chested athletic look with dark trousers (relaxed home or gym)", bn: "শার্টলেস / খালি গা (ঘরোয়া বা জিম লুক)" },
+      { value: "Minimal / artistic draped silhouette — match exact script wardrobe state (intimate scene)", bn: "মিনিমাল / ড্রেপড আর্টিস্টিক লুক (স্ক্রিপ্ট অনুযায়ী)" },
+      { value: "Undressed / bare artistic state — match exact script & lighting sensitivity", bn: "আনড্রেসড / ন্যুড (স্ক্রিপ্ট ও আলো অনুযায়ী)" },
     ],
   },
 ];
 
 const CHAR_PERSONALITY_GROUPS: PresetGroup[] = [
   {
-    labelEn: "Warm, Kind & Romantic",
-    labelBn: "নরম, রোমান্টিক ও আন্তরিক",
+    labelEn: "Warm, Charming & Romantic",
+    labelBn: "নরম, রোমান্টিক ও আকর্ষণীয়",
     options: [
-      { value: "Warm, gentle, shy smile, affectionate nature", bn: "নরম স্বভাব, মিষ্টি হাসি ও ভালোবাসাপূর্ণ" },
-      { value: "Empathetic, caring, emotionally expressive", bn: "সহানুভূতিশীল ও আবেগপ্রবণ" },
-      { value: "Dreamy, romantic, soft-spoken presence", bn: "স্বপ্নালু ও মৃদুভাষী" },
+      { value: "Warm, gentle, shy smile, affectionate and loving nature", bn: "নরম স্বভাব, মিষ্টি হাসি ও ভালোবাসাপূর্ণ" },
+      { value: "Empathetic, caring, emotionally expressive, soft heart", bn: "সহানুভূতিশীল ও আবেগপ্রবণ" },
+      { value: "Dreamy, romantic, poetic soft-spoken presence", bn: "স্বপ্নালু, রোমান্টিক ও মৃদুভাষী" },
+      { value: "Playful, witty, effortlessly charming and lively", bn: "দুষ্টুমিষ্টি, রসিক ও প্রাণবন্ত" },
     ],
   },
   {
-    labelEn: "Confident, Leader & Authoritative",
-    labelBn: "আত্মবিশ্বাসী ও নেতৃত্বগুণ",
+    labelEn: "Strong, Heroic & Commanding",
+    labelBn: "সাহসী, হিরোইক ও নেতৃত্বগুণ",
     options: [
       { value: "Confident, calm leader, authoritative yet charming", bn: "আত্মবিশ্বাসী, শান্ত ও প্রভাবশালী" },
-      { value: "Ambitious, sharp-minded, decisive corporate thinker", bn: "উচ্চাকাঙ্ক্ষী ও দ্রুত সিদ্ধান্ত নেয়" },
-      { value: "Bold, fearless, protective hero energy", bn: "সাহসী ও রক্ষক মানসিকতার" },
+      { value: "Bold, fearless, protective heroic energy", bn: "সাহসী ও রক্ষক মানসিকতার" },
+      { value: "Ambitious, sharp-minded, decisive corporate strategist", bn: "উচ্চাকাঙ্ক্ষী ও দ্রুত সিদ্ধান্ত নেয়" },
+      { value: "Disciplined, dignified, stoic strength", bn: "শৃঙ্খলাবদ্ধ, মর্যাদাবান ও দৃঢ়" },
     ],
   },
   {
-    labelEn: "Mysterious, Intense & Complex",
-    labelBn: "রহস্যময় ও গম্ভীর",
+    labelEn: "Mysterious, Subtle & Complex",
+    labelBn: "রহস্যময়, গম্ভীর ও জটিল",
     options: [
       { value: "Quiet, observant, hiding a deep secret", bn: "শান্ত, পর্যবেক্ষণশীল ও রহস্যময়" },
-      { value: "Tense, conflicted, brooding intensity", bn: "দ্বন্দ্বগ্রস্ত ও গম্ভীর" },
-      { value: "Playful, mischievous, witty charm", bn: "দুষ্টুমিষ্টি, রসিক ও প্রাণবন্ত" },
+      { value: "Tense, conflicted, brooding emotional intensity", bn: "দ্বন্দ্বগ্রস্ত ও গম্ভীর" },
+      { value: "Sharp sarcastic realist with hidden loyalty", bn: "স্পষ্টভাষী, বাস্তববাদী কিন্তু বিশ্বস্ত" },
+    ],
+  },
+  {
+    labelEn: "Signature Gestures & Body Language",
+    labelBn: "সিগনেচার জেসচার ও বডি ল্যাঙ্গুয়েজ",
+    options: [
+      { value: "Gentle head tilt, warm steady eye contact, relaxed shoulders", bn: "মাথা সামান্য কাত করে মায়াবী দৃষ্টি" },
+      { value: "Expressive hands while speaking, lively natural posture", bn: "কথার সাথে হাতের স্বাভাবিক অভিব্যক্তি" },
+      { value: "Folds arms thoughtfully, measured slow steps, sharp focus", bn: "হাত ভাঁজ করে ধীর ও স্থির ভঙ্গি" },
+      { value: "Playful half-smile, subtle eyebrow raise, relaxed lean", bn: "দুষ্টু আধ-হাসি ও আত্মবিশ্বাসী ভঙ্গি" },
+      { value: "Graceful soft walk, fingers gently tucking hair behind ear", bn: "সাবলীল হাঁটা ও কানের পাশে চুল গোঁজা" },
     ],
   },
 ];
 
 const CHAR_VISUAL_SIG_GROUPS: PresetGroup[] = [
   {
-    labelEn: "Hair & Face Features",
-    labelBn: "চুল ও মুখের বৈশিষ্ট্য",
+    labelEn: "Indian Jewelry & Ornaments",
+    labelBn: "ভারতীয় গয়না ও অর্নামেন্টস",
     options: [
-      { value: "Long dark flowing hair, expressive dark eyes", bn: "লম্বা কালো চুল ও মায়াবী চোখ" },
-      { value: "Trimmed dark hair, light stubble, sharp jawline", bn: "ছাঁটা চুল ও হালকা দাড়ি" },
-      { value: "Braided hair with small silver hairpin, subtle bindi", bn: "বেণী করা চুল ও ছোট টিপ" },
-      { value: "Short modern bob cut, natural soft makeup", bn: "ছোট আধুনিক চুল ও ন্যাচারাল লুক" },
+      { value: "Gold jhumka earrings, delicate layered gold necklace and bangles", bn: "সোনার ঝুমকা দুল, নেকলেস ও চুড়ি" },
+      { value: "Traditional Bengali shakha-pola red-white bangles, gold bala and sindoor", bn: "বাঙালি শাঁখা-পলা, সোনার বালা ও সিঁদুর" },
+      { value: "Delicate nose pin / nath, small gold chain and stud earrings", bn: "নাকের নথ/নাকফুল, হালকা চেন ও দুল" },
+      { value: "Bridal Kundan choker, matha patti headpiece, heavy jhumkas and maang tikka", bn: "কনের কুন্দন চোকার, মাথাপট্টি ও মাংটিকা" },
+      { value: "Oxidized silver boho choker, stacked bangles and subtle anklets", bn: "অক্সিডাইজড রূপার গয়না ও নূপুর" },
+      { value: "Minimalist platinum/gold chain, classic luxury wristwatch and ring", bn: "হালকা চেন, ক্লাসিক ঘড়ি ও আংটি" },
     ],
   },
   {
-    labelEn: "Accessories & Signature Props",
-    labelBn: "গয়না, চশমা ও সিগনেচার জিনিস",
+    labelEn: "Western Jewelry & Luxury Accessories",
+    labelBn: "ওয়েস্টার্ন জুয়েলারি ও লাক্সারি অ্যাক্সেসরিজ",
     options: [
-      { value: "Vintage steel-rimmed glasses, classic wristwatch", bn: "ভিন্টেজ চশমা ও ক্লাসিক ঘড়ি" },
-      { value: "Minimal gold chain, small stud earrings", bn: "হালকা সোনার চেন ও ছোট কানের দুল" },
-      { value: "Dark leather satchel, rain-dampened shoulders", bn: "লেদার ব্যাগ ও হালকা ভেজা কাঁধ" },
-      { value: "Faint eyebrow scar, intense steady gaze", bn: "ভ্রুতে হালকা দাগ ও স্থির দৃষ্টি" },
+      { value: "Diamond tennis necklace with matching solitaire stud earrings", bn: "ডায়মন্ড টেনিস নেকলেস ও সলিটেয়ার স্টাড" },
+      { value: "Classic freshwater pearl drop earrings and single-strand pearl choker", bn: "মুক্তার ড্রপ দুল ও পার্ল চোকার" },
+      { value: "Chunky sculpted gold hoop earrings and hammered cuff bracelet", bn: "বড় গোল্ড হুপ দুল ও কাফ ব্রেসলেট" },
+      { value: "Layered minimalist rose-gold pendant chains and delicate stack rings", bn: "লেয়ার্ড রোজ-গোল্ড চেন ও পাতলা আংটি" },
+      { value: "Engraved gold signet ring, polished silver cufflinks and silk pocket square", bn: "সিগনেট রিং, কাফলিঙ্ক ও পকেট স্কয়ার" },
+      { value: "Luxury Swiss chronograph steel wristwatch with minimalist dial", bn: "লাক্সারি সুইস ক্রোনোগ্রাফ ঘড়ি" },
+      { value: "Sleek crystal hair clip / minimalist silver tiara and subtle shimmer", bn: "ক্রিস্টাল হেয়ার ক্লিপ / স্লিক টিয়ারা" },
+    ],
+  },
+  {
+    labelEn: "Tilak, Bindi & Traditional Marks",
+    labelBn: "তিলক, টিপ, সিঁদুর ও ঐতিহ্যবাহী চিহ্ন",
+    options: [
+      { value: "Classic small round red bindi and subtle vermilion (sindoor) parting", bn: "ছোট লাল টিপ ও সিঁথিতে সিঁদুর" },
+      { value: "Delicate black dot bindi with soft kohl/kajal-lined eyes", bn: "ছোট কালো টিপ ও কাজল কালো চোখ" },
+      { value: "Traditional sandalwood (chandan) tilak mark on forehead", bn: "কপালে চন্দনের তিলক" },
+      { value: "Vertical Vaishnava tilak with sacred red kumkum center", bn: "বৈষ্ণব তিলক ও কুমকুম" },
+      { value: "Three horizontal sacred ash (vibhuti) lines with small dot", bn: "বিভূতি / ভস্মের তিন রেখা ও ফোঁটা" },
+    ],
+  },
+  {
+    labelEn: "Hair, Face & Beauty Details",
+    labelBn: "চুল, মুখাবয়ব ও সৌন্দর্যের বিবরণ",
+    options: [
+      { value: "Long dark flowing hair, expressive kohl-rimmed eyes, soft natural makeup", bn: "লম্বা কালো খোলা চুল ও কাজল চোখ" },
+      { value: "Classic braided hair adorned with fresh white jasmine (gajra) flowers", bn: "বেণী করা চুলে সাদা বেলি ফুলের গজরা" },
+      { value: "Short modern bob cut, glossy natural lips, clean luminous skin", bn: "ছোট আধুনিক বব কাট ও উজ্জ্বল ত্বক" },
+      { value: "Trimmed dark hair, sculpted light stubble, handsome sharp jawline", bn: "ছাঁটা চুল, হালকা দাড়ি ও তীক্ষ্ণ চোয়াল" },
+      { value: "Full neatly groomed beard, wavy swept-back hair, warm charismatic eyes", bn: "সুসজ্জিত দাড়ি ও ঢেউখেলানো চুল" },
+      { value: "Delicate dimples, radiant warm smile, natural sunlit glow", bn: "মিষ্টি টোল পড়া হাসি ও ন্যাচারাল গ্লো" },
+    ],
+  },
+  {
+    labelEn: "Accessories & Signature Film Marks",
+    labelBn: "চশমা, ব্যাগ ও সিগনেচার ডিটেইলস",
+    options: [
+      { value: "Vintage steel-rimmed glasses, leather-strap wristwatch", bn: "ভিন্টেজ চশমা ও লেদার ঘড়ি" },
+      { value: "Dark leather messenger satchel, rain-dampened shoulders", bn: "লেদার ব্যাগ ও হালকা ভেজা কাঁধ" },
+      { value: "Faint eyebrow scar, intense steady cinematic gaze", bn: "ভ্রুতে হালকা দাগ ও স্থির দৃষ্টি" },
+      { value: "Traditional silk shawl / stole draped gracefully over one shoulder", bn: "কাঁধে মার্জিত সিল্কের চাদর / শাল" },
+      { value: "Aviator sunglasses, classic metal watch, effortless cool presence", bn: "এভিয়েটর সানগ্লাস ও মেটাল ঘড়ি" },
     ],
   },
 ];
@@ -482,6 +636,20 @@ const PROP_MATERIAL_GROUPS: PresetGroup[] = [
       { value: "Matte black aluminum & glowing LED screen", bn: "ম্যাট ব্ল্যাক মেটাল ও গ্লোয়িং স্ক্রিন" },
     ],
   },
+  {
+    labelEn: "Modern, Luxury & Natural Materials",
+    labelBn: "আধুনিক, লাক্সারি ও প্রাকৃতিক উপাদান",
+    options: [
+      { value: "Hand-stitched full-grain dark leather with brass buckles", bn: "হাতে সেলাই করা ডার্ক লেদার ও পিতলের বকল" },
+      { value: "Matte black carbon fiber and anodized titanium trim", bn: "ম্যাট কার্বন ফাইবার ও টাইটানিয়াম" },
+      { value: "Blown Venetian cut crystal glass reflecting soft highlights", bn: "চকচকে ক্রিস্টাল কাঁচ" },
+      { value: "Carved antique dark mahogany / teak wood with warm grain", bn: "খোদাই করা সেগুন / মেহগনি কাঠ" },
+      { value: "Aged yellow parchment / vellum paper with wax seal", bn: "পুরনো হলুদ পার্চমেন্ট ও সিলমোহর" },
+      { value: "Glowing holographic tempered glass interface panel", bn: "গ্লোয়িং হলোগ্রাফিক কাঁচের প্যানেল" },
+      { value: "Weathered cast iron with faint rust edges", bn: "পুরনো ঢালাই লোহা ও হালকা মরিচা" },
+      { value: "Hand-painted fine porcelain ceramic with hairline glaze", bn: "হাতে আঁকা পোর্সেলিন চীনামাটি" },
+    ],
+  },
 ];
 
 const PROP_CONDITION_GROUPS: PresetGroup[] = [
@@ -508,6 +676,17 @@ const PROP_CONDITION_GROUPS: PresetGroup[] = [
     options: [
       { value: "Cracked glass / chipped surface, frozen in time", bn: "ফাটল ধরা / ভাঙা ও রহস্যময়" },
       { value: "Scorched, scratched, heavy battle wear", bn: "পোড়া বা আঁচড়ের দাগযুক্ত" },
+    ],
+  },
+  {
+    labelEn: "Storytelling & Era Conditions",
+    labelBn: "গল্প ও সময় অনুযায়ী অবস্থা",
+    options: [
+      { value: "Heirloom Victorian patina — treasured across generations", bn: "বংশপরম্পরার প্রাচীন স্মৃতিচিহ্ন" },
+      { value: "Rain-drenched, mud-flecked dramatic outdoor wear", bn: "বৃষ্টিভেজা ও নাটকীয় ব্যবহারের চিহ্ন" },
+      { value: "Sleek futuristic mint condition with faint LED glow", bn: "চকচকে ফিউচারিস্টিক নতুন অবস্থা" },
+      { value: "Dusty forgotten attic relic wrapped in faded cloth", bn: "ধুলোমাখা পুরনো গুপ্তধন/স্মারক" },
+      { value: "Battle-worn, heavily scratched with faint soot marks", bn: "যুদ্ধ/অ্যাকশনের ক্ষতচিহ্ন ও ধোঁয়ার দাগ" },
     ],
   },
 ];
@@ -1186,9 +1365,34 @@ export const ProductionBiblePanel: React.FC<ProductionBiblePanelProps> = ({
               return (
                 <div key={b.id} className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${meta.cls}`}>
-                      {bn ? meta.labelBn : meta.labelEn}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${meta.cls}`}>
+                        {bn ? meta.labelBn : meta.labelEn}
+                      </span>
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const i = Number(e.target.value);
+                          const chosen = PLOT_BEAT_SUGGESTIONS[i];
+                          if (!chosen) return;
+                          updateBeats(
+                            beats.map((x) =>
+                              x.id === b.id
+                                ? { ...x, title: chosen.title, summary: chosen.summary }
+                                : x
+                            )
+                          );
+                        }}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10.5px] text-slate-300 focus:border-teal-500 focus:outline-none"
+                      >
+                        <option value="">{bn ? "প্লট বিট সাজেশন..." : "Pick Beat Idea..."}</option>
+                        {PLOT_BEAT_SUGGESTIONS.map((s, si) => (
+                          <option key={si} value={si}>
+                            {bn ? s.labelBn : s.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     {!isLockedEdge && (
                       <div className="flex items-center gap-1">
                         <button

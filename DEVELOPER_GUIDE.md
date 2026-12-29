@@ -1,6 +1,32 @@
-# Developer Guide — AI Film Studio Pro (v1.1.1)
+# AI Film Studio Pro — Developer Guide
 
-Architecture overview, Rust command contracts, `localStorage` schema, troubleshooting runbook, and full version history.
+Official Repository & Auto-Update Source: `https://github.com/imshibaji/ai-film-studio-pro`
+
+This guide is ordered sequentially from local setup and development → building → GitHub Actions CI/CD → cross-platform auto-updates → troubleshooting. **Version History is placed strictly at the very bottom.**
+
+---
+
+## 1. Prerequisites & Local Development Setup
+
+- **Node.js** 20+ and **npm**
+- **Rust** (stable via `rustup`) for Tauri v2 desktop builds
+- **OS-specific build tools**:
+  - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
+  - **Windows**: Microsoft C++ Build Tools (Desktop development with C++) & WebView2 Runtime
+  - **Linux (Ubuntu/Debian)**:
+    ```bash
+    sudo apt-get update
+    sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xz-utils curl
+    ```
+
+### Run Locally
+```bash
+npm install
+npm run dev          # Browser / Vite dev server (http://localhost:1420)
+npm run tauri:dev    # Native Tauri v2 desktop app
+```
+
+---
 
 ## Project Structure
 
@@ -88,6 +114,101 @@ ai-film-studio/
 | `afas_api_providers_v1` | `ApiProviderConfig[]` (16 providers merged via `mergeProvidersWithDefaults`) |
 | `afas_spend_ledger_v1` | `SpendEntry[]` (includes `requests` and `runtimeMinutes`) |
 
+---
+
+## 2. Local Verification & Production Builds
+
+Always keep the version number synced across all 7 files before tagging a release:
+- `package.json`
+- `src-tauri/Cargo.toml`
+- `src-tauri/tauri.conf.json` (`version` & window `title`)
+- `src/types/studio.ts` (`APP_VERSION`)
+- `index.html` (`<title>`)
+- `src/App.tsx` (startup log & footer/header prop)
+- `DEVELOPER_GUIDE.md` (Version History section at the bottom)
+
+```bash
+npx tsc --noEmit     # Strict TypeScript check
+npm run build        # Production Vite bundle check
+npm run tauri:build  # Native desktop installer build (current OS)
+```
+
+---
+
+## 3. GitHub Actions CI/CD Pipeline (`.github/workflows/release.yml`)
+
+Every upload, push (`main` / `master` / `v*` tags), pull request, or manual dispatch runs a **3-phase pipeline**:
+
+1. **Phase 1 — `test`**: Installs dependencies, runs `npx tsc --noEmit`, runs `npm run build`, and verifies that `package.json` and `src-tauri/tauri.conf.json` versions match.
+2. **Phase 2 — `build-tauri` & `build-web-pwa`** (`fail-fast: false`, `continue-on-error: true`):
+   - Builds **macOS Apple Silicon (`arm64`)**, **macOS Intel (`x64`)**, **Linux (`x64`)**, **Windows (`x64`)**, and **Web / PWA** in parallel.
+   - Each platform bundles FFmpeg & FFprobe and uploads finished installers as named workflow artifacts (`release-*`).
+   - If one platform fails, stalls, or is cancelled, all other platforms continue uninterrupted.
+3. **Phase 3 — `publish`** (`softprops/action-gh-release@v2`):
+   - Runs as soon as Phase 2 completes (even if some platforms failed or were cancelled, as long as Phase 1 `test` passed).
+   - Downloads **every finished artifact** and publishes them immediately to `https://github.com/imshibaji/ai-film-studio-pro/releases`.
+   - Generates a live **Platform Status Table** (`Published` vs. `Pending / Not Built`) in the release notes.
+   - Re-running any failed platform job later automatically attaches its finished installer to the same release tag.
+
+### Triggering a Release
+```bash
+git add .
+git commit -m "chore: release v1.0.151"
+git tag v1.0.151
+git push origin main --tags
+```
+
+---
+
+## 4. Client Auto-Update Configuration (`https://github.com/imshibaji/ai-film-studio-pro`)
+
+### Built-In GitHub Releases Auto-Checker (Active Out-of-the-Box)
+- Configured in `src/utils/updater.ts`:
+  - `DEFAULT_GITHUB_REPO = "imshibaji/ai-film-studio-pro"`
+  - Polls `https://api.github.com/repos/imshibaji/ai-film-studio-pro/releases/latest`
+  - Automatically migrates any older cached placeholder repo value (`shibajidebnath/ai-film-studio`) to `imshibaji/ai-film-studio-pro`.
+- Clients click **Update** in the top header (**Tools → Check Updates**) to inspect release notes, compare versions, and download the matching installer for their OS.
+
+### OS-Specific Auto-Update & Signing Settings (Optional Fully Silent Tauri Native Updater)
+
+If you want fully silent in-app background downloads & auto-restarts using `tauri-plugin-updater`, configure the following once on your repository (**GitHub → Settings → Secrets and variables → Actions**):
+
+#### A. Shared Tauri Updater Signing Keys (Required for all OS silent updates)
+```bash
+npx tauri signer generate -w ~/.tauri/aifilmstudio.key
+```
+Add GitHub Secrets:
+- `TAURI_SIGNING_PRIVATE_KEY` — contents of `~/.tauri/aifilmstudio.key`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — password set during key generation
+
+Add the generated public key to `src-tauri/tauri.conf.json` under `plugins.updater.pubkey` and set `endpoints` to:
+```json
+"endpoints": [
+  "https://github.com/imshibaji/ai-film-studio-pro/releases/latest/download/latest.json"
+]
+```
+
+#### B. macOS (`dmg` / `.app.tar.gz`)
+- Recommended GitHub Secrets for code signing & notarization (avoids Gatekeeper "damaged/unverified app" warnings):
+  - `APPLE_CERTIFICATE` (base64 `.p12`)
+  - `APPLE_CERTIFICATE_PASSWORD`
+  - `APPLE_SIGNING_IDENTITY`
+  - `APPLE_ID`
+  - `APPLE_PASSWORD` (App-Specific Password)
+  - `APPLE_TEAM_ID`
+- Without Apple secrets, users can still open the downloaded `.dmg` once via **Right-click → Open** or `xattr -cr "/Applications/AI Film Studio Pro.app"`.
+
+#### C. Windows (`.msi` / `-setup.exe`)
+- NSIS (`.exe`) and MSI installers install silently over previous versions without losing user projects (projects live in user-chosen folders & `%LOCALAPPDATA%`).
+- Optional Windows SmartScreen bypass: sign binaries with an EV/OV Authenticode certificate in CI (`signCommand` in `tauri.conf.json`).
+- Ensure the client has **WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10).
+
+#### D. Linux (`.AppImage` / `.deb` / `.rpm`)
+- For `.AppImage` updates, keep execute permission (`chmod +x *.AppImage`) and ensure `libfuse2` is installed on Ubuntu 22.04+.
+- For `.deb` packages, install or update cleanly with `sudo dpkg -i ai-film-studio-pro_*.deb` (or `sudo apt install -f` if dependencies are missing).
+
+---
+
 ## Troubleshooting
 
 - **Local LLM CORS error**: Enable CORS in LM Studio (`Local Server → Enable CORS`) or run Ollama with `OLLAMA_ORIGINS="*"`.
@@ -96,7 +217,58 @@ ai-film-studio/
 - **Regenerate macOS `.icns` icon**: Run `npx tauri icon app-icon.png` from project root.
 - **Reset local state**: Run `localStorage.clear()` in DevTools Console and reload.
 
+---
+
 ## Version History
+
+### v1.0.151 (README Screenshots, App Purpose & Industry Use Cases)
+- Bundled real application screenshots under `docs/screenshots/` and embedded them in `README.md`.
+- Added **App Overview & Details**, **Purpose — Why This App Exists**, and **Industry Use Cases** table (Indie Filmmaking, YouTube/Documentaries, Publishing/Audio Books, EdTech/Corporate Training, Agencies/Pre-Viz, Game Narrative, Regional/Multilingual Studios) to `README.md`.
+
+### v1.0.150 (README Landing Page, Quick-Start Guide & Public Social Contact Section)
+- Rewrote `README.md` with clear **Download & Launch** instructions (macOS, Windows, Linux, Web/PWA), **Basic Quick-Start Guide**, **Automatic Updates** note (`imshibaji/ai-film-studio-pro`), and a **Contact, Custom Upgrades & Modifications** section featuring public web/social links (`shibajidebnath.com`, LinkedIn, YouTube, GitHub) with phone and email intentionally excluded.
+
+### v1.0.149 (3-Phase GitHub Actions CI/CD, Partial-Success Release & Auto-Updater Repo Sync)
+- Upgraded `.github/workflows/release.yml` into a **3-phase pipeline**:
+  - **Phase 1 (`test`)**: runs `npx tsc --noEmit`, `npm run build`, and version-sync check first on every push/upload/PR.
+  - **Phase 2 (`build-tauri` + `build-web-pwa`)**: builds macOS (`arm64` & `x64`), Linux (`x64`), Windows (`x64`), and Web/PWA independently (`fail-fast: false`, `continue-on-error: true`).
+  - **Phase 3 (`publish`)**: publishes **every finished artifact immediately** to GitHub Releases with a live Platform Status Table (`Published` vs. `Pending / Not Built`), without waiting for failed/stalled/cancelled targets.
+- Updated `src/utils/updater.ts` `DEFAULT_GITHUB_REPO` to **`imshibaji/ai-film-studio-pro`** (with auto-migration from the old placeholder).
+- Reorganized `DEVELOPER_GUIDE.md` so all development, build, CI/CD, and Windows/macOS/Linux auto-update settings appear sequentially at the top and **Version History** sits strictly at the **very bottom**.
+
+### v1.0.148 (Fix Missing `onChangeShotDivisions` Destructuring in `StoryStudioView.tsx`)
+- Destructured `onChangeShotDivisions` in `StoryStudioView` component props (`src/components/StoryStudioView.tsx:245`), resolving all 4 `TS2304` build errors.
+
+### v1.0.147 (3-Tier Character Look & Wardrobe Overrides: Shot > Scene > Global Bible)
+- Added optional `lookOverride?: string` to `ShotDivision` (Scene-level) and `StoryScene` (Shot-level) in `src/types/studio.ts`.
+- Added `resolveEffectiveCharacter()` in `src/utils/storyboard.ts` applying strict **Shot > Scene > Global Bible** precedence while locking face/age/identity from the Global Bible.
+- Added **Scene Look** override bar on every Scene Group header (`StoryStudioView.tsx`) and optional **Look / Wardrobe Override** row (with EN/বাংলা presets) inside every Shot card.
+- Synced `Master Storyboard`, AI Quick Actions, and `Sync Bible → Shots` modal (which flags overridden shots with `⚡ Shot Override` / `⚡ Scene Override` and leaves them unchecked by default to protect custom looks).
+
+### v1.0.146 (Non-Destructive Production Bible Sync & Live Injection)
+- Added `getBibleMatchesForShot()` in `src/utils/storyboard.ts` to dynamically match Production Bible **Characters**, **Environments**, and **Hero Props** onto every shot and inject a live `[Bible Lock: ...]` clause directly into **Image / Keyframe** and **Video Generation** prompts without mutating manual edits.
+- Added **`Sync Bible → Shots (N)`** button and interactive preview modal (`role="dialog" aria-modal="true"`) in `StoryStudioView.tsx` with per-shot selective checkboxes, Select All / Clear All, matched Character/Environment/Prop pills, and idempotent `[Bible Lock: ...]` update (full `Ctrl+Z` Undo support).
+
+### v1.0.145 (Western Dress/Jewelry, Richer Environment, Hero Props & Plot Flow Presets)
+- Added **Western Classic, Red Carpet & Streetwear** outfits (`CHAR_WARDROBE_GROUPS`) and **Western Jewelry & Luxury Accessories** (`CHAR_VISUAL_SIG_GROUPS`) in `ProductionBiblePanel.tsx`.
+- Expanded **Environment** (`ENV_WEATHER_MOOD_GROUPS`, `ENV_LIGHTING_SET_GROUPS`) with neon cyberpunk rain, monsoon downpour, desert dust haze, snowfall, volumetric fog shafts, candlelit shadows, tungsten lamp, office fluorescent, and moonlit rim light.
+- Expanded **Hero Props** (`PROP_MATERIAL_GROUPS`, `PROP_CONDITION_GROUPS`) with leather, carbon fiber, Venetian crystal, mahogany, parchment, holographic glass, cast iron, porcelain, and rich storytelling conditions.
+- Added **Plot Flow Beat Suggestions** dropdown (`PLOT_BEAT_SUGGESTIONS`) inside every Plot Flow card to auto-fill beat title & summary with classic opening hooks, twists, midpoint shifts, climax, resolution, and cliffhangers.
+
+### v1.0.144 (Comprehensive Indian & Cinema Character Design Presets)
+- Massively expanded all 4 `ProductionBiblePanel.tsx` Character dropdown libraries (`CHAR_AGE_BUILD_GROUPS`, `CHAR_WARDROBE_GROUPS`, `CHAR_PERSONALITY_GROUPS`, `CHAR_VISUAL_SIG_GROUPS`) with bilingual EN/বাংলা categorized suggestions covering:
+  - Gender-specific beauty/handsome builds, age ranges, youth, and Indian regional ethnicity/complexion cues.
+  - Wardrobe by gender, Indian traditional attire (Bengali Tant/Jamdani, Banarasi, Kanjeevaram, Dhuti-Panjabi, Sherwani, Veshti, Lehenga), professions & uniforms (Doctor, Advocate, Police, Chef, Corporate, Teacher, Engineer), modern/evening wear, heroic/period/action/custom reference dress, and home/minimal/artistic script states.
+  - Personality vibes and signature gestures/body language.
+  - Indian jewelry & ornaments (jhumka, shakha-pola, nath, kundan, oxidized silver), tilak/bindi/sindoor/vibhuti marks, hair/face beauty details, and accessories.
+
+### v1.0.143 (Exact Vertical Height Sync for Active Shot & Master Storyboard)
+- Upgraded the Master Storyboard auto-scroll sync in `StoryStudioView.tsx` to measure the exact screen Y position of the active Shot card (`cardRefs.current[activeSc.id]`) and scroll `storyboardPreviewRef` so the highlighted `Scene X · Shot Y` heading lines up horizontally at the exact same height as the selected card (instead of jumping blindly to the center).
+- Re-syncs smoothly whenever the active shot, collapse/expand state, or preview mode changes.
+
+### v1.0.142 (Per-Scene Expand All / Collapse All Toggle Button)
+- Added a compact **Expand All / Collapse All** button right next to **+ Add Shot** inside every Scene Group header in `StoryStudioView.tsx` so users can instantly expand or collapse all shots inside a single scene without affecting other scenes.
+- Syncs directly with persisted `collapsedShotIds` / `collapsedSceneKeys` so the last collapse/expand layout stays preserved across app restarts.
 
 ### v1.0.141 (Full Session State Restore Across Restarts)
 - Persists and restores the last active tab (`afas_last_active_tab_v1`) and per-tab scroll position (`afas_last_scroll_v1`) in `src/App.tsx` so reopening the app returns directly to where you left off.
@@ -473,4 +645,3 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
 ### v1.0.121 — Story-First AI Visual Prompt Generation (Scene Title, Location & Dialogue)
 - Updated `handleQuickAiShotAction` in `src/components/StoryStudioView.tsx` to build a **Story-First Context (`storyFirstCtx`)** anchored strictly on: **Parent Scene Title (`act`), Scene Beat, Shot Title, Location, matched Character Sheet details, Camera Move, and Dialogue & Emotions**.
 - Excluded the old/placeholder `visualPrompt` when running **`Polish Visual Prompt (EN)`** and **`Suggest Camera Move`** so the LLM generates fresh, meaning-accurate English visuals instead of repeating generic placeholder text.
-

@@ -19,13 +19,17 @@ export interface UpdateCheckResult {
 }
 
 const REPO_STORAGE_KEY = "afas_github_repo_v1";
-export const DEFAULT_GITHUB_REPO = "shibajidebnath/ai-film-studio";
+export const DEFAULT_GITHUB_REPO = "imshibaji/ai-film-studio-pro";
 
 export function getSavedGitHubRepo(): string {
   if (typeof window === "undefined") return DEFAULT_GITHUB_REPO;
   try {
     const val = window.localStorage.getItem(REPO_STORAGE_KEY);
-    return val && val.includes("/") ? val.trim() : DEFAULT_GITHUB_REPO;
+    const trimmed = val ? val.trim() : "";
+    if (!trimmed || !trimmed.includes("/") || trimmed === "shibajidebnath/ai-film-studio") {
+      return DEFAULT_GITHUB_REPO;
+    }
+    return trimmed;
   } catch {
     return DEFAULT_GITHUB_REPO;
   }

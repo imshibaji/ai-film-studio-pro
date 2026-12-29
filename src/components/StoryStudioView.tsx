@@ -30,7 +30,7 @@ import {
 } from "../types/studio";
 import { t } from "../utils/i18n";
 import { confirmOverwrite } from "../utils/contentGuard";
-import { buildDetailedStoryboardMarkdown, computeSceneShotLabels, sortScenesByParentGroup } from "../utils/storyboard";
+import { buildDetailedStoryboardMarkdown, computeSceneShotLabels, getBibleMatchesForShot, resolveEffectiveCharacter, sortScenesByParentGroup } from "../utils/storyboard";
 import { renderMarkdownToHtml } from "../utils/markdownPreview";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import { fetchAvailableModels, generateWithLlm, loadAndActivateModel, LlmModelOption } from "../utils/llm";
@@ -205,6 +205,18 @@ const EMOTION_TONE_PRESETS: string[] = [
   "Voiceover (V.O.)",
 ];
 
+const LOOK_OVERRIDE_PRESETS: { value: string; en: string; bn: string }[] = [
+  { value: "Royal Banarasi silk saree, Kundan jewelry, sindoor & red bindi", en: "Royal Banarasi / Wedding Look", bn: "বেনারসি / বিয়ের লুক" },
+  { value: "Champagne satin slip evening gown, diamond tennis necklace, heels", en: "Western Evening Gown & Diamonds", bn: "ওয়েস্টার্ন ইভনিং গাউন ও ডায়মন্ড" },
+  { value: "Black peak-lapel tuxedo, bow tie, luxury Swiss watch", en: "Black Tuxedo / Red Carpet", bn: "ব্ল্যাক টাক্সিডো / পার্টি লুক" },
+  { value: "Tailored charcoal blazer over white shirt, sharp corporate look", en: "Corporate / Office Look", bn: "কর্পোরেট / অফিস লুক" },
+  { value: "Rain-drenched clothes, wet clinging hair, slightly smudged kajal", en: "Rain-Drenched / Wet Hair", bn: "বৃষ্টিভেজা পোশাক ও ভেজা চুল" },
+  { value: "Disheveled hair, tired expressive eyes, loosened collar/pallu", en: "Exhausted / Emotional Disheveled", bn: "ক্লান্ত / এলোমেলো আবেগঘন লুক" },
+  { value: "Dusty, slightly torn outfit with faint soot/battle scratches", en: "Action / Battle-Worn", bn: "অ্যাকশন / ধুলোমাখা ক্ষতচিহ্ন" },
+  { value: "Draped silk robe loosely tied over shoulders (intimate home mood)", en: "Silk Robe / Relaxed Home", bn: "সিল্ক রোব / ঘরোয়া মুড" },
+  { value: "Minimal / artistic draped silhouette — match script sensitivity", en: "Minimal / Artistic Script State", bn: "মিনিমাল / আর্টিস্টিক স্ক্রিপ্ট লুক" },
+];
+
 interface StoryStudioViewProps {
   scenes: StoryScene[];
   onChangeScenes: (scenes: StoryScene[]) => void;
@@ -216,6 +228,7 @@ interface StoryStudioViewProps {
   onUpdateProviderModel?: (providerId: string, model: string) => void;
   activeProjectPath?: string | null;
   shotDivisions?: ShotDivision[];
+  onChangeShotDivisions?: (next: ShotDivision[]) => void;
 }
 
 export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
@@ -229,6 +242,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   onUpdateProviderModel,
   activeProjectPath,
   shotDivisions = [],
+  onChangeShotDivisions,
 }) => {
   const [showStoryboardMd, setShowStoryboardMd] = useState<boolean>(() => {
     try {
@@ -328,6 +342,22 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   const toggleShotCollapsed = (id: string) => {
     setCollapsedShotIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+  const setGroupShotsCollapsed = (groupKey: number, itemIds: string[], collapsed: boolean) => {
+    if (!collapsed) {
+      setCollapsedSceneKeys((prev) => ({ ...prev, [groupKey]: false }));
+    }
+    setCollapsedShotIds((prev) => {
+      const next = { ...prev };
+      itemIds.forEach((id) => {
+        if (collapsed) {
+          next[id] = true;
+        } else {
+          delete next[id];
+        }
+      });
+      return next;
+    });
+  };
   const [aiShotBusyId, setAiShotBusyId] = useState<string | null>(null);
 
   const bibleCharacterNames = useMemo(() => {
@@ -403,6 +433,67 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   const formatShotLabel = (sc: StoryScene) =>
     shotLabelMap[sc.id]?.label || `Scene ${sc.shotNumber || 1} · Shot ${sc.sceneNumber}`;
 
+  // Non-destructive Production Bible -> Existing Shots sync state
+  const [openSceneLookKey, setOpenSceneLookKey] = useState<number | null>(null);
+  const updateSceneLookOverride = (sceneNum: number, val: string) => {
+    if (!onChangeShotDivisions) return;
+    onChangeShotDivisions(
+      shotDivisions.map((d) =>
+        d.shotNumber === sceneNum ? { ...d, lookOverride: val.trim() ? val : undefined } : d
+      )
+    );
+  };
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [selectedSyncIds, setSelectedSyncIds] = useState<Record<string, boolean>>({});
+  const bibleSyncCandidates = useMemo(() => {
+    return sortScenesByParentGroup(scenes)
+      .map((sc) => ({
+        scene: sc,
+        label: shotLabelMap[sc.id]?.label || `Scene ${sc.shotNumber || 1} · Shot ${sc.sceneNumber}`,
+        match: getBibleMatchesForShot(sc, audience, shotDivisions),
+      }))
+      .filter((item) => item.match.lockClause.length > 0);
+  }, [scenes, audience, shotDivisions, shotLabelMap]);
+
+  const openBibleSyncModal = () => {
+    const initial: Record<string, boolean> = {};
+    bibleSyncCandidates.forEach((item) => {
+      initial[item.scene.id] = item.match.overrideSource === "none";
+    });
+    setSelectedSyncIds(initial);
+    setSyncModalOpen(true);
+  };
+
+  const applyBibleSync = () => {
+    const chosenIds = Object.keys(selectedSyncIds).filter((id) => selectedSyncIds[id]);
+    if (chosenIds.length === 0) {
+      setSyncModalOpen(false);
+      return;
+    }
+    const candidateMap = new Map(bibleSyncCandidates.map((c) => [c.scene.id, c.match.lockClause]));
+    const updated = scenes.map((sc) => {
+      if (!selectedSyncIds[sc.id]) return sc;
+      const clause = candidateMap.get(sc.id);
+      if (!clause) return sc;
+      const basePrompt = (sc.visualPrompt || "")
+        .replace(/\s*\[Bible Lock:[\s\S]*?\]/gi, "")
+        .trim();
+      return {
+        ...sc,
+        visualPrompt: basePrompt ? `${basePrompt} ${clause}` : clause,
+      };
+    });
+    onChangeScenes(updated);
+    setSyncModalOpen(false);
+    setProcessStatus({
+      phase: "ready",
+      message:
+        language === "bn"
+          ? `সম্পন্ন! ${chosenIds.length}টি শটে নতুন Production Bible ডিটেইলস নন-ডেস্ট্রাক্টিভভাবে সিঙ্ক হয়েছে (Ctrl+Z দিয়ে আনডু করা যাবে)।`
+          : `Synced latest Production Bible details into ${chosenIds.length} shot(s) non-destructively (Undo via Ctrl+Z).`,
+    });
+  };
+
   // Sync active shot highlight & smooth scroll in right-hand Master Storyboard HTML preview
   useEffect(() => {
     if (!showStoryboardMd || mdViewMode !== "html" || !storyboardPreviewRef.current) return;
@@ -417,9 +508,32 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     const match = headings.find((h) => (h.textContent || "").includes(targetToken));
     if (match) {
       match.classList.add("storyboard-active-shot");
-      match.scrollIntoView({ behavior: "smooth", block: "center" });
+      const activeCardEl = cardRefs.current[activeSc.id];
+      const alignToCard = () => {
+        const containerRect = container.getBoundingClientRect();
+        const matchRect = match.getBoundingClientRect();
+        let desiredOffset = 14;
+        if (activeCardEl) {
+          const cardRect = activeCardEl.getBoundingClientRect();
+          const cardOffset = cardRect.top - containerRect.top;
+          if (cardOffset >= 8 && cardOffset <= containerRect.height - 56) {
+            desiredOffset = cardOffset;
+          } else if (cardOffset > containerRect.height - 56) {
+            desiredOffset = Math.max(14, containerRect.height - 96);
+          }
+        }
+        const currentMatchOffset = matchRect.top - containerRect.top;
+        const rawTarget = container.scrollTop + currentMatchOffset - desiredOffset;
+        const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+        container.scrollTo({
+          top: Math.max(0, Math.min(maxScroll, rawTarget)),
+          behavior: "smooth",
+        });
+      };
+      const raf = requestAnimationFrame(alignToCard);
+      return () => cancelAnimationFrame(raf);
     }
-  }, [activeSceneId, scenes, mdViewMode, showStoryboardMd]);
+  }, [activeSceneId, scenes, mdViewMode, showStoryboardMd, collapsedShotIds, collapsedSceneKeys]);
 
   const toggleSceneGroup = (key: number) => {
     setCollapsedSceneKeys((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -532,9 +646,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           (scene.title || "").toLowerCase().includes(nm)
         );
       })
-      .map((c) =>
-        [c.name, c.ageBuild, c.wardrobe, c.visualSignature].filter(Boolean).join(", ")
-      )
+      .map((c) => resolveEffectiveCharacter(c, parentDiv, scene).summary)
       .join(" ; ");
 
     // Neighbor-aware scene continuity: inspect Previous & Next shots + Production Bible Environment lock
@@ -894,7 +1006,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     onChangeScenes(created);
   };
   const [mdStatus, setMdStatus] = useState<string | null>(null);
-  const storyboardMd = buildDetailedStoryboardMarkdown(scenes, audience);
+  const storyboardMd = buildDetailedStoryboardMarkdown(scenes, audience, shotDivisions);
   const handleDownloadMd = () => {
     const blob = new Blob([storyboardMd], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -1708,6 +1820,21 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                   >
                     {language === "bn" ? "সব গোটান" : "Collapse All"}
                   </button>
+                  <button
+                    type="button"
+                    disabled={bibleSyncCandidates.length === 0}
+                    onClick={openBibleSyncModal}
+                    className="rounded-md border border-amber-500/45 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    title={
+                      language === "bn"
+                        ? "Production Bible-এর নতুন ড্রেস/জুয়েলারি/প্রপস/লাইটিং আগের শটে নন-ডেস্ট্রাক্টিভভাবে সিঙ্ক করুন"
+                        : "Sync updated Production Bible details into matching shots non-destructively"
+                    }
+                  >
+                    {language === "bn"
+                      ? `Sync Bible (${bibleSyncCandidates.length})`
+                      : `Sync Bible → Shots (${bibleSyncCandidates.length})`}
+                  </button>
                 </div>
               )}
             </div>
@@ -1798,7 +1925,66 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                         {group.items.length} {language === "bn" ? "শট" : group.items.length === 1 ? "shot" : "shots"} · {group.totalDur}s
                       </span>
                     </div>
-                    <button
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {group.key > 0 && onChangeShotDivisions && (() => {
+                        const div = shotDivisions.find((d) => d.shotNumber === group.key);
+                        const hasSceneOv = Boolean((div?.lookOverride || "").trim());
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenSceneLookKey((prev) => (prev === group.key ? null : group.key));
+                            }}
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold ${
+                              hasSceneOv
+                                ? "border-fuchsia-500/60 bg-fuchsia-500/15 text-fuchsia-200"
+                                : "border-slate-700 bg-slate-900/90 text-slate-300 hover:border-fuchsia-500/40 hover:text-fuchsia-200"
+                            }`}
+                            title={
+                              language === "bn"
+                                ? "এই সিনের সব শটের জন্য পোশাক/লুক ওভাররাইড সেট করুন"
+                                : "Set Scene-level Wardrobe / Look Override for all shots in this scene"
+                            }
+                          >
+                            👗 {hasSceneOv ? (language === "bn" ? "লুক সেট" : "Look Set") : (language === "bn" ? "সিন লুক" : "Scene Look")}
+                          </button>
+                        );
+                      })()}
+                      {(() => {
+                        const groupIds = group.items.map((x) => x.scene.id);
+                        const allGroupCollapsed =
+                          groupIds.length > 0 && groupIds.every((id) => Boolean(collapsedShotIds[id]));
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setGroupShotsCollapsed(group.key, groupIds, !allGroupCollapsed);
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2 py-1 text-[10.5px] font-semibold text-slate-200 hover:border-teal-500/50 hover:text-teal-200"
+                            title={
+                              allGroupCollapsed
+                                ? language === "bn"
+                                  ? "এই সিনের সব শট খুলুন"
+                                  : "Expand all shots in this scene"
+                                : language === "bn"
+                                ? "এই সিনের সব শট ছোট করুন"
+                                : "Collapse all shots in this scene"
+                            }
+                          >
+                            {allGroupCollapsed ? (
+                              <ChevronDown className="h-3 w-3 text-teal-300" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3 text-slate-400" />
+                            )}
+                            {allGroupCollapsed
+                              ? language === "bn" ? "সব খুলুন" : "Expand All"
+                              : language === "bn" ? "সব ছোট" : "Collapse All"}
+                          </button>
+                        );
+                      })()}
+                      <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1813,8 +1999,57 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                     >
                       <Plus className="h-3 w-3" />
                       {language === "bn" ? "শট যোগ" : "Add Shot"}
-                    </button>
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Scene-level Look / Wardrobe Override Bar */}
+                  {openSceneLookKey === group.key && group.key > 0 && onChangeShotDivisions && (() => {
+                    const div = shotDivisions.find((d) => d.shotNumber === group.key);
+                    const val = div?.lookOverride || "";
+                    return (
+                      <div
+                        className="flex flex-wrap items-center gap-2 border-b border-fuchsia-500/25 bg-fuchsia-950/20 px-3 py-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <span className="text-[10.5px] font-bold text-fuchsia-200">
+                          {language === "bn" ? "সিন লুক ওভাররাইড:" : "Scene Look Override:"}
+                        </span>
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => updateSceneLookOverride(group.key, e.target.value)}
+                          placeholder={
+                            language === "bn"
+                              ? "যেমন: বেনারসি শাড়ি, কুন্দন সেট, ভেজা চুল..."
+                              : "e.g. Black evening gown, diamonds, wet hair..."
+                          }
+                          className="min-w-[180px] flex-1 rounded-lg border border-fuchsia-500/35 bg-slate-950 px-2.5 py-1 text-xs text-fuchsia-100 focus:border-fuchsia-400 focus:outline-none"
+                        />
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) updateSceneLookOverride(group.key, e.target.value);
+                          }}
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] text-slate-200"
+                        >
+                          <option value="">{language === "bn" ? "লুক প্রিসেট..." : "Pick Look Preset..."}</option>
+                          {LOOK_OVERRIDE_PRESETS.map((p, pi) => (
+                            <option key={pi} value={p.value}>{language === "bn" ? p.bn : p.en}</option>
+                          ))}
+                        </select>
+                        {val && (
+                          <button
+                            type="button"
+                            onClick={() => updateSceneLookOverride(group.key, "")}
+                            className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:text-rose-300"
+                          >
+                            {language === "bn" ? "ক্লিয়ার" : "Clear"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Group Body */}
                   {!isCollapsed && (
@@ -2125,6 +2360,60 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                             </div>
 
                             {/* Row 3: Full-width Visual Prompt TextArea (+ additive Visual Cue picker) */}
+                            {/* Shot-level Look / Wardrobe Override (optional: overrides Scene/Global Bible) */}
+                            <div className="mt-2.5">
+                              <div className="mb-1 flex items-center justify-between gap-2">
+                                <label className="text-[11px] font-medium text-fuchsia-300/90">
+                                  {language === "bn"
+                                    ? "Look / Wardrobe Override (ঐচ্ছিক — শুধু এই শটের জন্য)"
+                                    : "Look / Wardrobe Override (optional — this shot only)"}
+                                </label>
+                                {(scene.lookOverride || "").trim() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateScene(scene.id, { lookOverride: undefined })}
+                                    className="text-[10px] text-slate-400 hover:text-rose-300"
+                                  >
+                                    {language === "bn" ? "রিসেট" : "Reset to Scene/Global"}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="grid gap-2 sm:grid-cols-12">
+                                <input
+                                  type="text"
+                                  value={scene.lookOverride || ""}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, {
+                                      lookOverride: e.target.value || undefined,
+                                    })
+                                  }
+                                  placeholder={
+                                    language === "bn"
+                                      ? "ফাঁকা রাখলে Scene / Global Bible থেকে লুক নেবে..."
+                                      : "Leave blank to inherit Scene / Global Bible look..."
+                                  }
+                                  className="w-full min-w-0 rounded-lg border border-fuchsia-500/25 bg-slate-950 px-2.5 py-1.5 text-xs text-fuchsia-100 placeholder:text-slate-600 focus:border-fuchsia-400 focus:outline-none sm:col-span-7"
+                                />
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    if (!e.target.value) return;
+                                    updateScene(scene.id, { lookOverride: e.target.value });
+                                  }}
+                                  className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-slate-300 focus:border-fuchsia-400 focus:outline-none sm:col-span-5"
+                                >
+                                  <option value="">
+                                    {language === "bn" ? "কাস্টম / লুক প্রিসেট..." : "Keep default / Pick look..."}
+                                  </option>
+                                  {LOOK_OVERRIDE_PRESETS.map((p, pi) => (
+                                    <option key={pi} value={p.value}>
+                                      {language === "bn" ? p.bn : p.en}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
                             <div className="mt-3">
                               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                                 <label className="text-xs text-slate-400">
@@ -2389,6 +2678,163 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
       </div>
         </div>
       </div>
+      {/* Non-Destructive Production Bible -> Shots Sync Modal */}
+      {syncModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          onClick={() => setSyncModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-slate-900 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-amber-200">
+                  {language === "bn"
+                    ? "Production Bible → আগের শট সিঙ্ক (প্রিভিউ)"
+                    : "Sync Production Bible → Existing Shots"}
+                </h3>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {language === "bn"
+                    ? "আপনার আগের Visual Prompt, ডায়লগ বা ক্যামেরা মুভ ডিলিট হবে না—শুধু নিচের টিক দেওয়া শটগুলোতে নতুন [Bible Lock: ...] ক্লজ নিরাপদভাবে আপডেট হবে (Ctrl+Z দিয়ে আনডু করা যাবে)।"
+                    : "Existing visual prompts, dialogues, and camera moves stay untouched—only the [Bible Lock: ...] tag is cleanly updated on checked shots (Undo via Ctrl+Z)."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSyncModalOpen(false)}
+                className="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-950/60 px-5 py-2 text-[11px]">
+              <span className="text-slate-300">
+                {language === "bn"
+                  ? `সিলেক্টেড: ${Object.values(selectedSyncIds).filter(Boolean).length} / ${bibleSyncCandidates.length}`
+                  : `Selected: ${Object.values(selectedSyncIds).filter(Boolean).length} / ${bibleSyncCandidates.length}`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next: Record<string, boolean> = {};
+                    bibleSyncCandidates.forEach((c) => (next[c.scene.id] = true));
+                    setSelectedSyncIds(next);
+                  }}
+                  className="font-semibold text-teal-300 hover:underline"
+                >
+                  {language === "bn" ? "সব সিলেক্ট" : "Select All"}
+                </button>
+                <span className="text-slate-600">|</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSyncIds({})}
+                  className="font-semibold text-slate-400 hover:underline"
+                >
+                  {language === "bn" ? "সব বাদ" : "Clear All"}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-2 overflow-y-auto px-5 py-3">
+              {bibleSyncCandidates.map(({ scene: sc, label, match }) => {
+                const checked = Boolean(selectedSyncIds[sc.id]);
+                return (
+                  <label
+                    key={sc.id}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition-colors ${
+                      checked
+                        ? "border-amber-500/45 bg-amber-500/5"
+                        : "border-slate-800 bg-slate-950/50 opacity-75"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedSyncIds((prev) => ({
+                          ...prev,
+                          [sc.id]: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-teal-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-teal-300">
+                          {label}
+                        </span>
+                        <span className="truncate font-semibold text-slate-100">
+                          {sc.title}
+                        </span>
+                        {match.overrideSource !== "none" && (
+                          <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-fuchsia-200">
+                            ⚡ {match.overrideSource === "shot" ? "Shot Override" : "Scene Override"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {match.characters.map((ch) => (
+                          <span
+                            key={`c-${ch}`}
+                            className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200"
+                          >
+                            👤 {ch}
+                          </span>
+                        ))}
+                        {match.environments.map((ev) => (
+                          <span
+                            key={`e-${ev}`}
+                            className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-200"
+                          >
+                            📍 {ev}
+                          </span>
+                        ))}
+                        {match.props.map((pr) => (
+                          <span
+                            key={`p-${pr}`}
+                            className="rounded border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 text-[10px] text-purple-200"
+                          >
+                            🎯 {pr}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="line-clamp-2 text-[10.5px] leading-relaxed text-slate-400">
+                        {match.lockClause}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-800 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setSyncModalOpen(false)}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+              >
+                {language === "bn" ? "বাতিল" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                onClick={applyBibleSync}
+                className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+              >
+                {language === "bn"
+                  ? `সিঙ্ক করুন (${Object.values(selectedSyncIds).filter(Boolean).length})`
+                  : `Apply Sync (${Object.values(selectedSyncIds).filter(Boolean).length})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };
