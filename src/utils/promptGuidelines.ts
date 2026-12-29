@@ -313,3 +313,55 @@ export function buildProductionBibleContext(audience: BibleContextInput): string
 
   return lines.join("\n");
 }
+
+
+export const EXTERIOR_LOCATION_PRESETS: string[] = [
+  "City Skyline — Aerial Golden Hour",
+  "Modern Corporate Office Tower (Exterior)",
+  "Corporate Glass Lobby & Street Entrance",
+  "Open-Plan Office Floor — City Window View",
+  "Executive Cabin Overlooking Skyline",
+  "Busy Downtown Street — Daylight",
+  "Rain-Slicked City Street — Night Neon",
+  "Rooftop Terrace Overlooking Metropolis",
+  "Highway / Bridge — High-Speed Action",
+  "Old Town Alley / Market Crowd (Exterior)",
+  "Airport / Railway Station Concourse",
+  "Luxury Apartment Building Facade — Night",
+];
+
+const WORLD_EXTERIOR_KEYWORDS = [
+  "exterior", "outside", "outdoor", "outer", "world", "aerial", "drone",
+  "helicopter", "bird's-eye", "birds-eye", "skyline", "facade", "city",
+  "metropolis", "downtown", "street", "road", "highway", "bridge", "alley",
+  "market", "crowd", "traffic", "rooftop", "building", "tower", "skyscraper",
+  "office", "corporate", "hq", "lobby", "campus", "mall", "station", "airport",
+  "park", "action", "chase", "pursuit", "battle", "explosion", "establishing",
+  "crane", "landscape", "horizon", "wide",
+  // Bengali keywords
+  "শহর", "নগর", "বিল্ডিং", "ভবন", "অফিস", "রাস্তা", "বাইরে", "বাইরের", "আকাশ",
+  "ড্রোন", "ছাদ", "স্কাইলাইন", "ভিড়", "ট্রাফিক", "অ্যাকশন", "ধাওয়া", "বাজার", "স্টেশন",
+];
+
+export function detectWorldExteriorContext(contextText: string): boolean {
+  const lower = (contextText || "").toLowerCase();
+  return WORLD_EXTERIOR_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+/**
+ * Defines how the AI should construct exterior, building, office, city,
+ * and wide Hollywood action scenarios instead of collapsing into indoor close-ups.
+ */
+export function buildWorldEnvironmentDirective(contextText: string): string {
+  if (!detectWorldExteriorContext(contextText)) {
+    return "";
+  }
+  return [
+    "WORLD / BUILDING / OFFICE / CITY EXTERIOR GENERATION PROTOCOL:",
+    "1. Scale & Architecture: Explicitly depict the full architectural scale — building facade, glass/concrete/steel materials, floors, street layout, or skyline silhouette. Do NOT collapse into a cramped indoor portrait.",
+    "2. Depth Layers: Separate foreground (pedestrians, railings, streetlights, moving vehicles), midground (main building, office block, or active hero action), and background (distant city skyline, clouds, atmospheric haze).",
+    "3. World Motion & Action: Include living background energy (passing traffic, subtle crowd movement, waving banners, reflections, wind, or action trajectory matching the scene beat).",
+    "4. Camera Perspective Alignment: Match the exact camera move — true aerial/drone/crane elevation for wide establishing shots, tilt-up for towering buildings, low-angle tracking for street/chase action, or glass-window pull-back for office-to-city reveals.",
+    "5. Lighting & Atmosphere: Specify time of day (golden hour, crisp daylight, blue hour, or neon night), sky/weather mood, and realistic lens depth (e.g., 24mm/35mm wide anamorphic).",
+  ].join("\n");
+}

@@ -98,6 +98,63 @@ ai-film-studio/
 
 ## Version History
 
+### v1.0.132 (Book Publishers — PDF Story Book vs Audio Story Book Mode, Optional Image & Audio Cue Suggestions)
+- Added `storyBookFormat` toggle (**`PDF Book`** vs **`Audio Story`**) in `src/components/BookPublishers.tsx` (persisted via `afas_storybook_format_v1`).
+- Made **Page Images completely optional**: added **`Off / বাদ`** (`"none"`) to `CartoonScene.imagePlacement` in `src/types/studio.ts`; in **Audio Story Book** mode, image frames are automatically hidden from preview/print for pure narration flow.
+- Added optional **`audioCue?: string`** on `CartoonScene` with a dedicated collapsible **Audio / BGM Suggestion** panel inside the page editor (**15 categorized EN + বাংলা ambient/BGM/SFX presets** + free text + `Clear`). Marked strictly as a studio suggestion — **never printed inside the final PDF book**.
+
+### v1.0.132 (Fix Duplicate `ArrowUp`/`ArrowDown` Import in `ProductionBiblePanel.tsx`)
+- Removed duplicate `ArrowUp` and `ArrowDown` identifiers from `lucide-react` import in `src/components/ProductionBiblePanel.tsx` (`TS2300`). Verified zero duplicate `lucide-react` imports across all modified components.
+
+### v1.0.131 (Universal Reload Latest Scenes & Shots Button + Compact Video Editor Shot Navigator)
+- Added a compact **`Reload Scenes & Shots (N)`** button inside `src/components/ActiveModelBanner.tsx` across **Image Generation**, **Audio Studio**, **Video Gen Studio**, **Book Publishers**, and **Video Editor** wired to `handleReloadLatestScenes()` in `src/App.tsx` (syncs latest `scenes`, `shotDivisions`, `audience`, and `adAssets` from `project.json` on disk or `localStorage`, with animated `Synced (N)` confirmation).
+- Replaced the oversized multi-row `All (N)` shot-pill wall in `src/components/VideoEditorView.tsx` with a sleek **single-line Shot Navigator** (`All (N)` | `Jump to shot` dropdown | collapsible `Shots Grid ▼` drawer with `max-h-24 overflow-y-auto`), freeing up vertical workspace for the preview & multi-track timeline.
+
+### v1.0.130 (Production Bible Categorized Dropdown Presets + `↑/↓` Reorder + Delete Guards)
+- Upgraded `src/components/ProductionBiblePanel.tsx` with a reusable **`ComboPresetField`** (manual free-text input + categorized `<optgroup>` EN/বাংলা preset dropdown) on every non-name field across all 3 card tabs:
+  - **Environments:** `Time of Day` (4 groups), `Weather / Mood` (4 groups), `Lighting & Set Details` (4 groups).
+  - **Characters:** `Age & Build` (3 groups), `Wardrobe` (5 groups), `Personality` (3 groups), `Visual Signature` (2 groups).
+  - **Hero Props:** `Material & Color` (3 groups), `Condition / Era` (3 groups), `Used By` (dynamically lists your Character names + Story Role presets).
+- Added **`↑` / `↓` reorder buttons** (no drag-and-drop) and Day/Night-adaptive **`confirmOverwrite(..., { danger: true })`** delete confirmations on **Characters**, **Environments**, and **Hero Props** cards.
+
+### v1.0.129 (Removed Drag-and-Drop on Scene Division Cards)
+- Removed `draggable`, `GripVertical`, and drag event handlers from **Film Concept → Scene Division Plan** cards in `src/components/AudienceFlowView.tsx`. Clean **`↑/↓` buttons**, **blank new scene insertion**, and **`handleRemapSceneShots` Storyboard sync** remain intact.
+
+### v1.0.128 (Camera Mix Preset Suggestions in Scene Division Inline Editor)
+- Added **16 grouped `CAMERA_MIX_PRESETS` (EN + বাংলা)** across 4 categories (**Opening, World & Exterior**, **Dialogue & Drama**, **Action, Chase & Thriller**, **Intimate, Calm & Ending**) to `src/components/AudienceFlowView.tsx`.
+- Added a crisp suggestion dropdown directly under the **Camera mix** input inside inline Scene editing so users can pick a ready-made Hollywood shot sequence in 1 click (and customize freely).
+
+### v1.0.127 (Dialogue Flow Column Proportions — Wider Character Motion Field)
+- Rebalanced **Story Studio → Dialogue Flow** Row 1 grid from `3 + 3 + 3 + 3` to **`2 + 2 + 2 + 6`** (`Speaker` 2 cols, `Tone/Emotion` 2 cols, `Language` 2 cols, **`Character Motion / Acting` 6 cols — double width**) with `w-full min-w-0` on every field so longer motion descriptions fit comfortably without clipping or overlapping.
+
+### v1.0.126 (Drag-and-Drop Scene Division Reordering + Clean Blank New Scenes + Storyboard Shot Remapping)
+- Added **drag-and-drop reordering** (`GripVertical` handle, `draggable`, visual teal drop highlight) on **Film Concept → Scene Division Plan** cards in `src/components/AudienceFlowView.tsx` while keeping `↑/↓` buttons working.
+- Newly inserted scenes (`+ Add Scene` / inline `+`) now start **completely blank** (`act: ""`, `beat: ""`, `camera: ""`) and open immediately in inline edit mode so fresh shots can be added cleanly.
+- Added `handleRemapSceneShots()` in `src/App.tsx` wired to `onRemapSceneShots` in `AudienceFlowView.tsx`: reordering, inserting, or deleting any Scene Division now **atomically remaps `StoryScene.shotNumber` and stably re-sorts shots** so old shots NEVER merge into a newly inserted blank scene and always follow their true parent Scene in **Story Studio** and **Master Storyboard**.
+
+### v1.0.125 (Single-Line Header Menu Dropdowns + Character Motion / Acting System)
+- Redesigned `src/components/Header.tsx` into a crisp, **single-line right-aligned header bar** (`h-14 flex-nowrap`, never wraps to a 2nd line) with 2 category dropdown menus: **Tools ▾** (`Local/Paid Active`, `FFmpeg Engine`, `Check Updates`, `Debug Terminal`) and **Prefs ▾** (`Theme: Auto/Day/Night`, `Language: EN/বাংলা`, `Currency: USD/INR`), while keeping **Project**, **Undo/Redo**, and **Save** 1-click accessible.
+- Added `characterMotion?: string` on `StoryScene` and `action?: string` on `DialogueLine` in `src/types/studio.ts`.
+- Added **36 grouped `CHARACTER_MOTION_PRESETS` (EN + বাংলা)** in `src/components/StoryStudioView.tsx` across 4 categories (**Rest, Sitting & Posture**, **Walking & Movement**, **Action, Combat & Stunts**, **Emotion, Gesture & Interaction**).
+- Added a dedicated **Character Motion / Acting** row directly below **Camera Move** AND a compact **Motion / Acting** input (`ss-motion-list` autocomplete) inside every **Dialogue Flow** row (clean 2-row 12-col layout).
+- Wired shot-level `characterMotion` and per-line dialogue `action` into `storyFirstCtx` and the `polish_visual` LLM prompt so AI builds visuals driven by character movement/acting, dialogue flow, location, and camera move.
+
+### v1.0.124 (TypeScript Fix for `undoHistory.ts`)
+- Fixed `TS2345` in `src/utils/undoHistory.ts:89` by adding `getShotDivisionsSig()` keyed on `ShotDivision` fields (`shotNumber`, `act`, `camera`) instead of passing `ShotDivision[]` to `getIdsSig()`.
+
+### v1.0.123 (Hollywood Exterior, Building, Office, City & Action Camera Moves + World Protocol)
+- Expanded `CAMERA_MOVE_PRESETS` in `src/components/StoryStudioView.tsx` to **34 Hollywood-grade camera movements** grouped into 3 `<optgroup>` categories: **Exterior, World & City** (10 moves: Aerial Drone Flyover, Bird's-Eye Top-Down, Building Facade Tilt-Up, City Skyline Reveal, Crane Sweep Descent, Helicopter Orbit Wide, Window-to-Exterior Pull-Back, Exterior-to-Interior Push-In, Street-Level Tracking Wide, Extreme Wide Establishing), **Action, Chase & Dynamic** (8 moves), and **Drama, Interior & Character** (16 moves).
+- Added 5 new world/architectural cues to `VISUAL_CUE_PRESETS` (`City Skyline / Glass Towers`, `Corporate Office Exterior`, `Wide Action Scale`, `Street Neon Night`, `Daylight Architectural`).
+- Defined the reusable **`WORLD / BUILDING / OFFICE / CITY EXTERIOR GENERATION PROTOCOL`** in `src/utils/promptGuidelines.ts` (`EXTERIOR_LOCATION_PRESETS`, `detectWorldExteriorContext`, `buildWorldEnvironmentDirective`) covering Architectural Scale, Depth Layers, World Motion/Action, Camera Perspective Alignment, and Lighting/Atmosphere.
+- Wired `buildWorldEnvironmentDirective()` into `StoryStudioView.tsx` AI Quick Actions (`polish_visual`, `suggest_camera`) and added `EXTERIOR_LOCATION_PRESETS` to the `ss-env-list` Location autocomplete.
+
+### v1.0.122 (Global App-Wide Undo / Redo — `Ctrl+Z` / `Ctrl+Y`)
+- Added `src/utils/undoHistory.ts` (`AppHistorySnapshot`, `MAX_UNDO_HISTORY = 50`, structural-change detection, `TYPING_COALESCE_MS = 650`, and safe modal/text-input focus guards).
+- Wired global Undo/Redo state tracking across all 8 project slices in `src/App.tsx` (`audience`, `shotDivisions`, `scenes`, `adAssets`, `cartoonScenes`, `comicPanels`, `timelineClips`, `spendLedger`).
+- Instant 0ms history commit on Delete, Add, Reorder, and Duplicate actions; smart 650ms coalescing on rapid typing bursts with flush-on-Undo.
+- Added global `Ctrl+Z` / `Cmd+Z` (Undo) and `Ctrl+Y` / `Cmd+Y` / `Ctrl+Shift+Z` / `Cmd+Shift+Z` (Redo) shortcuts across every screen, plus compact **Undo / Redo** buttons with step counts in `src/components/Header.tsx` and a subtle Day/Night-aware confirmation toast.
+- Updated `src/components/VideoEditorView.tsx` to yield `Ctrl/Cmd+Z` and `Ctrl/Cmd+Y` to the unified global handler (eliminating double-undo conflicts), and added `role="dialog"` / `aria-modal="true"` to `src/utils/contentGuard.ts`.
+
 - **v1.1.1** (2026-12-27): Integrated generated custom app icon across project root (`app-icon.png`), web favicon/header (`public/app-icon.png`), and Tauri v2 bundle (`src-tauri/icons/*` + `tauri.conf.json`); updated `README.md` and `DEVELOPER_GUIDE.md` to reflect all features.
 - **v1.0.8** (2026-12-27): Refined Day (Light) mode left sidebar navigation highlight to cleanly mirror Dark mode balance.
 - **v1.0.7** (2026-12-27): Added **Project Workspace Manager** (`ProjectManagerModal.tsx`) + 4 Rust commands for real hard-disk project folder creation, save, load, and resource scanning.
@@ -209,9 +266,172 @@ ai-film-studio/
 - Upgraded `AdStudioView.tsx` (**Image Generation Studio**) with a **Story Scene / Shot Picker** (auto-loading visual prompt, setting, camera move, and dialogue context), **Image Provider & Model Selector** with live USD/INR pricing, **Generate** action (logging paid cost to Cost Tracker), and **Copy Prompt** button for external workflows.
 
 
-### v1.0.103 — Master Storyboard `.md` Preview, Strict Live Model Loading & Last-Frame Video Continuity
+### v1.0.104 — Master Storyboard `.md` Preview, Strict Live Model Loading & Last-Frame Video Continuity
 - Added `src/utils/storyboard.ts` (`buildDetailedStoryboardMarkdown`) generating detailed production-ready `.md` storyboards with timecodes (`MM:SS`), image/video prompts, music/SFX cues, dialogue boxes, and last-frame continuity hooks.
 - Added **Master Storyboard (`.md`) Preview / Copy / Save to Disk (`02_story_scripts/storyboard.md`)** inside `StoryStudioView.tsx`.
 - Added **Generate Ad Story & Scenes →** inside the **Ad & Campaign Brief** tab of `AudienceFlowView.tsx`.
 - Enforced strict live-model-only display in `ApiHubView.tsx`: when an LLM server returns live models, sample/catalog models are never mixed in.
 - Added **Image-to-Video Keyframe Selector** (`adAssets`) and **Last-Frame Continuity** toggle inside `VideoStudioView.tsx`.
+---
+
+## GitHub Actions Activation & Tag-Based Release Guide (`.github/workflows/release.yml`)
+
+The repository includes a pre-configured multi-platform CI/CD workflow (**`Build & Release Multi-Platform (Desktop + Web PWA)`**) that automatically compiles, bundles **FFmpeg & FFprobe**, and publishes installers to **GitHub Releases** whenever you push a `v*` Git tag (or run it manually).
+
+### 1. One-Time Setup: Activate GitHub Actions & Permissions
+
+1. Push your project (including `.github/workflows/release.yml`) to your GitHub repository's default branch (`main`).
+2. Open your repository on GitHub → click the **Actions** tab:
+   - If GitHub shows a prompt saying workflows are disabled, click **"I understand my workflows, go ahead and enable them"**.
+3. Go to **Settings → Actions → General**:
+   - Under **Actions permissions**, select **Allow all actions and reusable workflows** (or allow local + GitHub-verified actions) and click **Save**.
+   - Under **Workflow permissions**, select **Read and write permissions** (required so `GITHUB_TOKEN` can create Releases and upload installers — matches `permissions: contents: write` in `.github/workflows/release.yml`).
+   - Click **Save**.
+
+### 2. Version Sync Checklist (Before Tagging)
+
+Keep the version number identical across all **7 versioned files** before creating a release tag (for example, `1.0.105`):
+
+1. `package.json` (`"version"`)
+2. `src-tauri/Cargo.toml` (`version`)
+3. `src-tauri/tauri.conf.json` (`"version"` and window `"title"`)
+4. `src/types/studio.ts` (`APP_VERSION`)
+5. `index.html` (`<title>`)
+6. `src/App.tsx` (startup log & `appVersion`)
+7. `DEVELOPER_GUIDE.md` (latest version history entry)
+
+> Tip: `tauri-apps/tauri-action@v0` reads the version from `src-tauri/tauri.conf.json` / `package.json` to name the release `AI Film Studio Pro v__VERSION__` and tag `v__VERSION__`, so the Git tag must match (e.g., `v1.0.105`).
+
+### 3. Trigger an Automatic Release (Push a `v*` Tag)
+
+Run these commands from the project root:
+
+```bash
+# 1. Stage & commit your versioned changes
+git add .
+git commit -m "Release v1.0.105"
+git push origin main
+
+# 2. Create the release tag (MUST start with lowercase "v")
+git tag v1.0.105
+
+# 3. Push the tag to trigger GitHub Actions
+git push origin v1.0.105
+```
+
+### 4. Manual Trigger (`workflow_dispatch`, Without Pushing a Tag)
+
+1. Open your GitHub repo → **Actions** tab.
+2. Select **`Build & Release Multi-Platform (Desktop + Web PWA)`** from the left sidebar.
+3. Click **Run workflow** → choose branch (`main`) → click **Run workflow**.
+
+### 5. What Builds Automatically (`fail-fast: false`)
+
+Because `fail-fast: false` is enabled, if one OS fails, the other platforms still finish and publish:
+
+| Runner / Job | Target / Output | Bundled Extras |
+| :--- | :--- | :--- |
+| `macos-latest` | `aarch64-apple-darwin` (Apple Silicon `.dmg`) | Static `ffmpeg` + `ffprobe` (evermeet.cx) |
+| `macos-latest` | `x86_64-apple-darwin` (Intel `.dmg`) | Static `ffmpeg` + `ffprobe` (evermeet.cx) |
+| `ubuntu-22.04` | `x86_64-unknown-linux-gnu` (`.deb` / `.AppImage`) | Static `ffmpeg` + `ffprobe` (BtbN) + WebKitGTK deps |
+| `windows-latest` | `x86_64-pc-windows-msvc` (`.msi` / `.exe`) | Static `ffmpeg.exe` + `ffprobe.exe` (BtbN) |
+| `ubuntu-latest` (`build-web-pwa`) | `dist/` uploaded as artifact **`ai-film-studio-web-pwa`** | Mobile-responsive Web / PWA bundle |
+
+### 6. Monitor Builds & Download Installers
+
+- **Live build logs**: GitHub → **Actions** → click the running workflow for `v1.0.105`.
+- **Desktop installers**: GitHub → **Releases** → **`AI Film Studio Pro v1.0.105`**.
+- **Web / PWA zip**: GitHub → **Actions** → completed workflow run → **Artifacts** → **`ai-film-studio-web-pwa`**.
+
+### 7. Troubleshooting Common Release Errors
+
+- **Workflow does not start on push**: Normal commits to `main` do not trigger a release — you must push a tag starting with `v` (e.g., `git push origin v1.0.105`).
+- **`403 Forbidden` / `Resource not accessible by integration`**: Re-check **Settings → Actions → General → Workflow permissions → Read and write permissions** and re-run the failed job.
+- **Need to re-use / fix a tag after a failed release**:
+  ```bash
+  # Delete local & remote tag, fix code, then re-tag
+  git tag -d v1.0.105
+  git push origin :refs/tags/v1.0.105
+  git tag v1.0.105
+  git push origin v1.0.105
+  ```
+- **Wrong version shown in Release title**: Ensure `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` all match the exact tag number without a `v` prefix (e.g., `1.0.105`).
+
+### v1.0.105 — GitHub Actions Activation & Tag-Based Release Guide
+- Added step-by-step **GitHub Actions Activation & Tag-Based Release Guide** to `DEVELOPER_GUIDE.md` covering workflow permissions (`Read and write permissions`), the 7-file version sync checklist, `v*` tag push commands, manual `workflow_dispatch`, matrix build targets (`macOS ARM64/x64`, `Ubuntu Linux`, `Windows`, `Web PWA`), and common troubleshooting steps (re-tagging, `403`, missing `v` prefix).
+- Synced version `1.0.105` across all 7 versioned project files.
+
+### v1.0.106 — Story Studio Shot Reordering, Active Highlight & Insert-After
+- Added **Active Shot Highlighting** (`activeSceneId`) in `StoryStudioView.tsx`: clicking, focusing, editing, dragging, moving, or adding a shot highlights it with a crisp teal ring, active badge, and smooth scroll-into-view.
+- Added **Shot Reordering** via both **↑ / ↓ (`ArrowUp` / `ArrowDown`) buttons** and **HTML5 Drag-and-Drop (`GripVertical` handle)** with automatic `sceneNumber` re-indexing and live Master Storyboard sync.
+- Upgraded **Add Shot / Add Shot After (`+ After` / `নতুন শট (পরে)`)** so every new shot inserts **immediately after** the currently highlighted/selected shot (inheriting its `shotNumber` and `location`), then automatically focuses and highlights the new shot.
+
+### v1.0.107 — Remove Drag-and-Drop on Story Studio Shots (Keep ↑/↓ Only)
+- Removed `GripVertical` drag handle and HTML5 drag-and-drop reordering from `StoryStudioView.tsx` so editing and selecting text inside shots is completely friction-free.
+- Preserved clean **↑ / ↓ (`ArrowUp` / `ArrowDown`)** reorder buttons, **Active Shot Highlighting** (`ACTIVE` / `অ্যাক্টিভ`), and **Insert After (`+ After` / `নতুন শট (পরে)`)**.
+
+### v1.0.108 — Unified Content Safety / Overwrite Confirmation Guard
+- Added lightweight reusable **`src/utils/contentGuard.ts`** (`confirmOverwrite`, `hasMeaningfulText`) showing clear bilingual (`EN`/`বাংলা`) Yes/No confirmations whenever existing work could be overwritten.
+- **Film Concept (`AudienceFlowView.tsx` + `App.tsx`):** Clicking **Expand into Shots in Story Studio →** no longer silently wipes existing Story Studio shots or AI-built `shotDivisions`. Clicking **Cancel** keeps every existing shot/dialogue untouched and opens Story Studio safely. **Build Storyline & Scene Plan** also confirms before replacing an existing scene plan.
+- **Story Studio (`StoryStudioView.tsx`):** **All (N)** confirms before replacing existing shots & dialogues.
+- **Image Generation (`ImageGenStudio.tsx`):** AI prompt rewrite confirms before overwriting a user-edited prompt.
+- **Audio Studio (`AudioStudioView.tsx`):** Deleting an existing audio track asks for confirmation first.
+
+### v1.0.109 — Fix `AudioStudioView.tsx` TypeScript Syntax Error
+- Fixed missing opening/closing braces (`onClick={() => { ... }}`) on the delete-track confirmation handler in `src/components/AudioStudioView.tsx:998` (`TS1005`).
+
+### v1.0.110 — Book Publishers Target Language Selector (27+ Languages + Custom)
+- Added a persisted **Book Language Selector (`BOOK_LANGUAGE_OPTIONS`)** in `src/components/BookPublishers.tsx` header (`afas_book_lang_v1` / `afas_book_lang_custom_v1`) covering Bengali, Hindi, English, Assamese, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia, Urdu, Spanish, French, German, Portuguese, Italian, Arabic, Japanese, Korean, Chinese, Russian, Turkish, Thai, Vietnamese, Indonesian, and **Custom Language** input.
+- Enforced **`STRICT BOOK LANGUAGE LOCK`** inside both **Story Book** (`handleGenerateStoryPageWithLlm`) and **Comic Book** (`handleGenerateComicPanelWithLlm`) LLM prompts so reader-facing prose/dialogues/bubbles are strictly generated in the selected language (even from mixed-English source scenes), while keeping image/illustration prompts 100% English.
+- Added `confirmOverwrite` Content Safety check before rewriting an existing Story Book page.
+
+### v1.0.111 — Preserve Comic Panel Title on Auto-Panel (LLM)
+- Locked `activePanel.title` inside `handleGenerateComicPanelWithLlm` (`src/components/BookPublishers.tsx`): clicking **Auto Panel (LLM)** now updates only `caption`, `speech`, `sfx`, and English `scenePrompt` (`imagePromptEn`), leaving the user's panel title completely intact. Manual title editing remains unchanged.
+
+### v1.0.112 — Clean Production-Bible Entities & Auto-Injected Sheet Details in ImageGenStudio
+- Fixed `parseCharacters` and `parseLocations` in `src/components/ImageGenStudio.tsx`: when **Production Bible** cards (`characterCards`, `environmentCards`) exist, only those clean deduplicated entity names appear as chips (eliminating comma-split description fragments like `12` bogus character pills for a 2-character story).
+- Auto-injected full structured card details (`ageBuild`, `wardrobe`, `personality`, `visualSignature` for Characters; `timeOfDay`, `weatherMood`, `lightingDetails` for Backgrounds; `materialColor`, `conditionEra`, `usedBy` for Hero Props) directly into the generated prompt when selecting any entity.
+
+### v1.0.113 — Scene Division Plan Edit, Delete, Reorder (↑/↓) & Add Scene
+- Added full inline management to **Scene Division Plan** cards in `src/components/AudienceFlowView.tsx`:
+  - **Inline Edit (`Pencil` / `Done`):** Edit `act` (title), `beat` (description), `camera`, `durationSec`, and `suggestedScenes` right inside the card.
+  - **Delete (`Trash2`):** Remove duplicate or unwanted scenes with `confirmOverwrite` safety prompt.
+  - **Reorder (`ArrowUp` / `ArrowDown`):** Move scenes up/down cleanly (no drag-and-drop) with automatic `shotNumber` and cumulative `timecode` recalculation (`recalcShotDivisions`).
+  - **Add Scene (`+ Add Scene` header button & `+` inline insert-after):** Insert a new scene right after the active card (auto-highlighted & opened in Edit mode).
+
+### v1.0.114 — Fix Tauri WKWebView Silent Delete/Overwrite Block (Custom Confirm Modal)
+- Replaced `window.confirm()` inside `src/utils/contentGuard.ts` with a lightweight, cross-platform **custom in-DOM confirmation modal** (`Promise<boolean>`, supports `Confirm`/`Cancel`, `Escape`/`Enter`, backdrop dismiss, and red `danger` styling for deletes).
+- Fixes the bug in **Tauri v2 macOS WKWebView** where `window.confirm()` silently returned `false` and blocked **Delete Scene**, **Rebuild Scene Plan**, **Overwrite Story Studio Shots**, **Delete Audio Track**, **Rewrite Story Book Page**, and **Rewrite Image Prompt**.
+- Updated all 6 callers (`AudienceFlowView.tsx`, `App.tsx`, `StoryStudioView.tsx`, `AudioStudioView.tsx`, `BookPublishers.tsx`, `ImageGenStudio.tsx`) to `await confirmOverwrite(...)`.
+
+### v1.0.115 — Universal Delete Confirmation Guard Across All Studios
+- Added Tauri-WKWebView-safe `await confirmOverwrite(true, { ..., danger: true })` confirmations to every remaining unguarded delete handler:
+  - **`StoryStudioView.tsx`:** `removeScene` (shots) & `removeDialogue` (dialogue lines)
+  - **`BookPublishers.tsx`:** `handleDeleteStoryPage`, `handleDeletePanel`, & `handleDeleteBubble`
+  - **`CostTrackerView.tsx`:** `removeLedger` (spend ledger entries)
+  - **`VideoEditorView.tsx`:** `removeMediaAsset` (imported media)
+
+### v1.0.116 — Day / Night Mode Adaptive Content Safety Modal
+- Updated `src/utils/contentGuard.ts` to auto-detect Day (`html.light`) vs Night (dark) mode (including `Auto` OS theme mode).
+- Day Mode renders a crisp white card, soft frosted backdrop, dark high-contrast typography, and matching Cancel/Confirm buttons; Night Mode preserves the dark-slate/teal styling.
+
+### v1.0.117 — Scene-Wise Collapsible Story Studio, Full-Width Visual Prompt, AI Quick Actions & Live Storyboard Sync
+- Grouped shots in `src/components/StoryStudioView.tsx` by **`shotNumber` (`SCENE 1`, `SCENE 2`, ...)** with collapsible **Expand / Collapse** group headers, **`Expand All / Collapse All`** buttons, shot counts, total duration, and inline **`+ Add Shot`** per scene.
+- Improved shot editor layout: **`Location | Camera Move`** (row 1) + full-width resizable **`Visual Prompt` `<textarea rows={3}>`** (row 2).
+- Added beginner-friendly preset dropdowns & datalists (while keeping manual typing open): **14 Camera Move Presets** (EN + বাংলা hints), **9 Visual Cue Presets**, **14 Emotion/Tone Presets**, and **Production Bible Speaker/Environment `<datalist>` suggestions**.
+- Added **`✨ AI` Quick Action dropdown** per shot card (*Polish Visual Prompt (EN)*, *Suggest Camera Move*, *Polish Dialogue*, *Split into 2 Sub-Shots*) protected by `confirmOverwrite`.
+- Added live **Master Storyboard highlight & smooth auto-scroll** (`.storyboard-active-shot` styled for both Day and Night modes in `src/index.css`).
+
+### v1.0.118 — Story Studio Shot Card Layout Polish (Zero Overflow)
+- Moved **`AI Quick Action`** dropdown out of the crowded shot title bar and placed it cleanly beside **`Location`** (row 1: `Location` | `AI Quick Action`), so shot title, `↑/↓`, `+ After`, `Dur`, and `Trash` always fit with zero overlap or clipping.
+- Gave **`Camera Move`** its own full-width row (row 2) with manual input on the left and a **preset selector that stays active/selected** on the right when matching a preset (shows `Custom / Pick preset...` only for custom text).
+- Kept **`Visual Prompt`** full-width resizable `<textarea>` (row 3) with duplicate-safe additive **`+ Add Visual Cue`** picker.
+
+### v1.0.119 — Fix Day-Mode Text Highlighter (`::selection` & `<mark>`) Contrast
+- Removed hardcoded dark-mode `selection:bg-teal-500/30 selection:text-teal-100` from `index.html` body (which caused selected text in Day Mode to appear nearly invisible pale mint on light teal).
+- Added high-contrast **`::selection`** and **`<mark>`** rules in `src/index.css` so selected text is crisp dark slate (`#0f172a`) on soft teal (`#99f6e4`) in **Day Mode**, and bright crisp white (`#f8fafc`) on translucent teal in **Night Mode**.
+
+### v1.0.121 — Story-First AI Visual Prompt Generation (Scene Title, Location & Dialogue)
+- Updated `handleQuickAiShotAction` in `src/components/StoryStudioView.tsx` to build a **Story-First Context (`storyFirstCtx`)** anchored strictly on: **Parent Scene Title (`act`), Scene Beat, Shot Title, Location, matched Character Sheet details, Camera Move, and Dialogue & Emotions**.
+- Excluded the old/placeholder `visualPrompt` when running **`Polish Visual Prompt (EN)`** and **`Suggest Camera Move`** so the LLM generates fresh, meaning-accurate English visuals instead of repeating generic placeholder text.
+

@@ -9,12 +9,23 @@ import {
   checkFfmpegStatus,
   FfmpegStatus,
   isTauriRuntime,
+  readTextFile,
   loadGlobalApiProviders,
   saveGlobalApiProviders,
 } from "./utils/tauri";
 import { checkGitHubForUpdates, UpdateCheckResult } from "./utils/updater";
 import { Sidebar } from "./components/Sidebar";
 import { AudienceFlowView } from "./components/AudienceFlowView";
+import { confirmOverwrite } from "./utils/contentGuard";
+import {
+  AppHistorySnapshot,
+  MAX_UNDO_HISTORY,
+  TYPING_COALESCE_MS,
+  cloneHistorySnapshot,
+  getSnapshotFingerprint,
+  isStructuralChange,
+  shouldSkipGlobalUndoKey,
+} from "./utils/undoHistory";
 import { StoryStudioView } from "./components/StoryStudioView";
 import { ImageGenStudio } from "./components/ImageGenStudio";
 import { BookPublishers } from "./components/BookPublishers";
@@ -211,7 +222,7 @@ export default function App() {
       time: new Date().toLocaleTimeString(),
       level: "info",
       source: "Studio",
-      message: "AI Film Studio Pro v1.0.103 initialized (27 API providers + multi-model loader + live pricing).",
+      message: "AI Film Studio Pro v1.0.132 initialized (27 API providers + multi-model loader + live pricing).",
     },
   ]);
 
@@ -312,6 +323,225 @@ export default function App() {
   const [spendLedger, setSpendLedger] = useState<SpendEntry[]>(() =>
     loadFromStorage<SpendEntry[]>(STORAGE_KEYS.spendLedger, DEFAULT_SPEND_LEDGER)
   );
+
+  // Global App-Wide Undo / Redo History (Ctrl+Z / Cmd+Z, Ctrl+Y / Ctrl+Shift+Z)
+  const [undoCount, setUndoCount] = useState<number>(0);
+  const [redoCount, setRedoCount] = useState<number>(0);
+  const [undoToast, setUndoToast] = useState<{ kind: "undo" | "redo"; text: string } | null>(null);
+  const undoToastTimerRef = useRef<number | null>(null);
+  const pastHistoryRef = useRef<AppHistorySnapshot[]>([]);
+  const futureHistoryRef = useRef<AppHistorySnapshot[]>([]);
+  const committedSnapshotRef = useRef<AppHistorySnapshot | null>(null);
+  const committedFingerprintRef = useRef<string>("");
+  const pendingBeforeEditRef = useRef<AppHistorySnapshot | null>(null);
+  const pendingTimerRef = useRef<number | null>(null);
+  const isApplyingHistoryRef = useRef<boolean>(false);
+  const resetHistoryFlagRef = useRef<boolean>(false);
+
+  const showUndoToast = (kind: "undo" | "redo", text: string) => {
+    setUndoToast({ kind, text });
+    if (undoToastTimerRef.current) {
+      window.clearTimeout(undoToastTimerRef.current);
+    }
+    undoToastTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoToastTimerRef.current = null;
+    }, 2000);
+  };
+
+  const syncHistoryCounts = () => {
+    setUndoCount(pastHistoryRef.current.length + (pendingBeforeEditRef.current ? 1 : 0));
+    setRedoCount(futureHistoryRef.current.length);
+  };
+
+  const currentSnapshotObj = (): AppHistorySnapshot => ({
+    audience,
+    shotDivisions,
+    scenes,
+    adAssets,
+    cartoonScenes,
+    comicPanels,
+    timelineClips,
+    spendLedger,
+  });
+
+  const applyHistorySnapshot = (snap: AppHistorySnapshot) => {
+    isApplyingHistoryRef.current = true;
+    const cloned = cloneHistorySnapshot(snap);
+    setAudience(cloned.audience);
+    setShotDivisions(cloned.shotDivisions);
+    setScenes(cloned.scenes);
+    setAdAssets(cloned.adAssets);
+    setCartoonScenes(cloned.cartoonScenes);
+    setComicPanels(cloned.comicPanels);
+    setTimelineClips(cloned.timelineClips);
+    setSpendLedger(cloned.spendLedger);
+    committedSnapshotRef.current = cloned;
+    committedFingerprintRef.current = getSnapshotFingerprint(cloned);
+  };
+
+  // Track edits & deletions across the entire app automatically
+  useEffect(() => {
+    const snap = currentSnapshotObj();
+    const fp = getSnapshotFingerprint(snap);
+
+    if (resetHistoryFlagRef.current) {
+      resetHistoryFlagRef.current = false;
+      if (pendingTimerRef.current) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+      pendingBeforeEditRef.current = null;
+      pastHistoryRef.current = [];
+      futureHistoryRef.current = [];
+      committedSnapshotRef.current = cloneHistorySnapshot(snap);
+      committedFingerprintRef.current = fp;
+      syncHistoryCounts();
+      return;
+    }
+
+    if (isApplyingHistoryRef.current) {
+      isApplyingHistoryRef.current = false;
+      committedSnapshotRef.current = cloneHistorySnapshot(snap);
+      committedFingerprintRef.current = fp;
+      syncHistoryCounts();
+      return;
+    }
+
+    if (!committedSnapshotRef.current) {
+      committedSnapshotRef.current = cloneHistorySnapshot(snap);
+      committedFingerprintRef.current = fp;
+      return;
+    }
+
+    if (fp === committedFingerprintRef.current) {
+      return;
+    }
+
+    const prevCommitted = committedSnapshotRef.current;
+
+    if (isStructuralChange(prevCommitted, snap)) {
+      if (pendingTimerRef.current) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+      const baseline = pendingBeforeEditRef.current ?? prevCommitted;
+      pendingBeforeEditRef.current = null;
+      pastHistoryRef.current = [
+        ...pastHistoryRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
+        cloneHistorySnapshot(baseline),
+      ];
+      futureHistoryRef.current = [];
+      committedSnapshotRef.current = cloneHistorySnapshot(snap);
+      committedFingerprintRef.current = fp;
+      syncHistoryCounts();
+      return;
+    }
+
+    // Coalesce rapid typing edits into a single Undo step
+    if (!pendingBeforeEditRef.current) {
+      pendingBeforeEditRef.current = cloneHistorySnapshot(prevCommitted);
+    }
+    committedSnapshotRef.current = cloneHistorySnapshot(snap);
+    committedFingerprintRef.current = fp;
+    syncHistoryCounts();
+
+    if (pendingTimerRef.current) {
+      window.clearTimeout(pendingTimerRef.current);
+    }
+    pendingTimerRef.current = window.setTimeout(() => {
+      if (pendingBeforeEditRef.current) {
+        pastHistoryRef.current = [
+          ...pastHistoryRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
+          pendingBeforeEditRef.current,
+        ];
+        pendingBeforeEditRef.current = null;
+        futureHistoryRef.current = [];
+        syncHistoryCounts();
+      }
+      pendingTimerRef.current = null;
+    }, TYPING_COALESCE_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    audience,
+    shotDivisions,
+    scenes,
+    adAssets,
+    cartoonScenes,
+    comicPanels,
+    timelineClips,
+    spendLedger,
+  ]);
+
+  const handleGlobalUndo = () => {
+    if (pendingTimerRef.current) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    // If there's an un-flushed typing burst, undo straight back to before that burst
+    if (pendingBeforeEditRef.current) {
+      const current = cloneHistorySnapshot(currentSnapshotObj());
+      const previous = pendingBeforeEditRef.current;
+      pendingBeforeEditRef.current = null;
+      futureHistoryRef.current = [
+        ...futureHistoryRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
+        current,
+      ];
+      applyHistorySnapshot(previous);
+      syncHistoryCounts();
+      showUndoToast(
+        "undo",
+        language === "bn" ? "আনডু করা হয়েছে (আগের অবস্থায় ফিরেছে)" : "Undone — restored previous state"
+      );
+      addDebugLog("info", "Undo", "Reverted recent edit to previous state.");
+      return;
+    }
+
+    if (pastHistoryRef.current.length === 0) return;
+    const current = cloneHistorySnapshot(currentSnapshotObj());
+    const previous = pastHistoryRef.current[pastHistoryRef.current.length - 1];
+    pastHistoryRef.current = pastHistoryRef.current.slice(0, -1);
+    futureHistoryRef.current = [
+      ...futureHistoryRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
+      current,
+    ];
+    applyHistorySnapshot(previous);
+    syncHistoryCounts();
+    showUndoToast(
+      "undo",
+      language === "bn" ? "আনডু করা হয়েছে (আগের অবস্থায় ফিরেছে)" : "Undone — restored previous state"
+    );
+    addDebugLog("info", "Undo", `Reverted 1 step (${pastHistoryRef.current.length} left).`);
+  };
+
+  const handleGlobalRedo = () => {
+    if (pendingTimerRef.current) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    if (pendingBeforeEditRef.current) {
+      pastHistoryRef.current = [
+        ...pastHistoryRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
+        pendingBeforeEditRef.current,
+      ];
+      pendingBeforeEditRef.current = null;
+    }
+    if (futureHistoryRef.current.length === 0) return;
+    const current = cloneHistorySnapshot(currentSnapshotObj());
+    const nextSnap = futureHistoryRef.current[futureHistoryRef.current.length - 1];
+    futureHistoryRef.current = futureHistoryRef.current.slice(0, -1);
+    pastHistoryRef.current = [
+      ...pastHistoryRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
+      current,
+    ];
+    applyHistorySnapshot(nextSnap);
+    syncHistoryCounts();
+    showUndoToast(
+      "redo",
+      language === "bn" ? "রিডু করা হয়েছে (পরের অবস্থায় ফিরেছে)" : "Redone — reapplied change"
+    );
+    addDebugLog("info", "Redo", `Reapplied 1 step (${futureHistoryRef.current.length} left).`);
+  };
 
   // Apply Auto (System OS) / Day / Night theme class on <html> with live OS change listener
   useEffect(() => {
@@ -553,14 +783,40 @@ export default function App() {
     addDebugLog("success", "DiskSync", `Saved all project files & global API config`);
   };
 
-  // Global Ctrl+S / Cmd+S shortcut across every screen
+  // Global shortcuts across every screen: Ctrl/Cmd+S (Save), Ctrl/Cmd+Z (Undo), Ctrl/Cmd+Y & Ctrl/Cmd+Shift+Z (Redo)
   const manualSaveRef = React.useRef<() => void>(() => {});
   manualSaveRef.current = triggerManualSaveAll;
+  const globalUndoRef = React.useRef<() => void>(() => {});
+  globalUndoRef.current = handleGlobalUndo;
+  const globalRedoRef = React.useRef<() => void>(() => {});
+  globalRedoRef.current = handleGlobalRedo;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+
+      if (key === "s") {
         e.preventDefault();
         manualSaveRef.current();
+        return;
+      }
+
+      if (key === "z") {
+        if (shouldSkipGlobalUndoKey(e.target)) return;
+        e.preventDefault();
+        if (e.shiftKey) {
+          globalRedoRef.current();
+        } else {
+          globalUndoRef.current();
+        }
+        return;
+      }
+
+      if (key === "y") {
+        if (shouldSkipGlobalUndoKey(e.target)) return;
+        e.preventDefault();
+        globalRedoRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -700,6 +956,7 @@ export default function App() {
     if (loadedManifestJson) {
       try {
         const parsed = JSON.parse(loadedManifestJson);
+        resetHistoryFlagRef.current = true;
         if (parsed.audience) setAudience(parsed.audience);
         if (Array.isArray(parsed.shotDivisions)) setShotDivisions(parsed.shotDivisions);
         if (Array.isArray(parsed.scenes)) setScenes(parsed.scenes);
@@ -715,7 +972,66 @@ export default function App() {
   };
 
 
-  const handleGenerateStoryIdeaFromAudience = () => {
+  // Keep Story Studio & Master Storyboard shots locked to their TRUE parent Scene
+  // whenever Scene Divisions are dragged/reordered, inserted (blank), or deleted.
+  // Reload latest scenes, shot divisions & concept data from disk manifest (if Tauri) or localStorage
+  const handleReloadLatestScenes = async () => {
+    try {
+      if (isTauriRuntime() && activeProjectPath) {
+        const sep = activeProjectPath.includes("\\") ? "\\" : "/";
+        const manifestPath = `${activeProjectPath.replace(/[\\/]+$/, "")}${sep}project.json`;
+        const raw = await readTextFile(manifestPath);
+        if (raw && raw.trim()) {
+          const parsed = JSON.parse(raw);
+          if (parsed.audience) setAudience(parsed.audience as AudienceProfile);
+          if (Array.isArray(parsed.shotDivisions)) setShotDivisions(parsed.shotDivisions as ShotDivision[]);
+          if (Array.isArray(parsed.scenes)) setScenes(parsed.scenes as StoryScene[]);
+          if (Array.isArray(parsed.adAssets)) setAdAssets(parsed.adAssets as AdAsset[]);
+          if (Array.isArray(parsed.cartoonScenes)) setCartoonScenes(parsed.cartoonScenes as CartoonScene[]);
+          if (Array.isArray(parsed.comicPanels)) setComicPanels(parsed.comicPanels as ComicPanel[]);
+          addDebugLog("success", "Sync", `Reloaded latest project data from disk (${Array.isArray(parsed.scenes) ? parsed.scenes.length : scenes.length} shots).`);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to localStorage below
+    }
+    const latestScenes = loadFromStorage<StoryScene[]>(STORAGE_KEYS.storyScenes, scenes);
+    const latestDivs = loadFromStorage<ShotDivision[]>("ai_film_studio_shot_divisions_v1", shotDivisions);
+    const latestAudience = loadFromStorage<AudienceProfile>(STORAGE_KEYS.audience, audience);
+    const latestAssets = loadFromStorage<AdAsset[]>(STORAGE_KEYS.adAssets, adAssets);
+    setScenes(latestScenes);
+    setShotDivisions(latestDivs);
+    setAudience(latestAudience);
+    setAdAssets(latestAssets);
+    addDebugLog("success", "Sync", `Reloaded latest scenes & shots (${latestScenes.length} shots).`);
+  };
+
+  const handleRemapSceneShots = (mapOldToNew: Record<number, number | null>) => {
+    setScenes((prev) => {
+      const remapped = prev.map((sc) => {
+        if (sc.shotNumber === undefined || sc.shotNumber === null) return sc;
+        if (!(sc.shotNumber in mapOldToNew)) return sc;
+        const mapped = mapOldToNew[sc.shotNumber];
+        return {
+          ...sc,
+          shotNumber: mapped === null ? undefined : mapped,
+        };
+      });
+      // Re-sort stably by parent Scene number so Story Studio & Storyboard match new order
+      return remapped
+        .map((sc, idx) => ({ sc, idx }))
+        .sort((a, b) => {
+          const sa = a.sc.shotNumber ?? 99999;
+          const sb = b.sc.shotNumber ?? 99999;
+          if (sa !== sb) return sa - sb;
+          return a.idx - b.idx;
+        })
+        .map((x) => x.sc);
+    });
+  };
+
+  const handleGenerateStoryIdeaFromAudience = async () => {
     const lang = audience.storyLanguage || (language === "bn" ? "bn" : "en");
     const topic = audience.productName || audience.brandName || "Untitled AI Film";
     const envHint = audience.environment || "Atmospheric cinematic setting";
@@ -835,6 +1151,20 @@ export default function App() {
             },
           ];
 
+    if (scenes.length > 0) {
+      const shouldReplace = await confirmOverwrite(true, {
+        language,
+        bnLabel: `Story Studio-তে থাকা ${scenes.length}টি শট ও ডায়লগ`,
+        enLabel: `${scenes.length} existing shot(s) & dialogue in Story Studio`,
+        bnHint: "Cancel চাপলে আগের সব শট ও লেখা অপরিবর্তিত রেখে সরাসরি Story Studio ওপেন হবে।",
+        enHint: "Click Cancel to keep all existing shots untouched and simply open Story Studio.",
+      });
+      if (!shouldReplace) {
+        addDebugLog("info", "Story Flow", `Kept ${scenes.length} existing shot(s) untouched (overwrite cancelled).`);
+        setActiveTab("story");
+        return;
+      }
+    }
     setScenes(generated);
     setAudience((prev) => ({
       ...prev,
@@ -878,6 +1208,12 @@ export default function App() {
         onOpenProjectManager={() => setProjectModalOpen(true)}
         onManualSave={triggerManualSaveAll}
         savedFlash={savedFlash}
+        canUndo={undoCount > 0}
+        canRedo={redoCount > 0}
+        undoCount={undoCount}
+        redoCount={redoCount}
+        onUndo={handleGlobalUndo}
+        onRedo={handleGlobalRedo}
         terminalOpen={terminalOpen}
         onToggleTerminal={() => setTerminalOpen((prev) => !prev)}
         hasUpdateAvailable={Boolean(updateResult?.hasUpdate)}
@@ -929,6 +1265,7 @@ export default function App() {
               profile={audience}
               shotDivisions={shotDivisions}
               onChangeShotDivisions={setShotDivisions}
+              onRemapSceneShots={handleRemapSceneShots}
               onChange={setAudience}
               onNavigate={setActiveTab}
               onGenerateStoryIdea={handleGenerateStoryIdeaFromAudience}
@@ -972,6 +1309,8 @@ export default function App() {
               language={language}
               currency={currency}
               onOpenApiHub={() => setActiveTab("api")}
+              scenesCount={scenes.length}
+              onReloadScenes={handleReloadLatestScenes}
             />
             <ImageGenStudio
               assets={adAssets}
@@ -996,6 +1335,8 @@ export default function App() {
               language={language}
               currency={currency}
               onOpenApiHub={() => setActiveTab("api")}
+              scenesCount={scenes.length}
+              onReloadScenes={handleReloadLatestScenes}
             />
             <AudioStudioView
               scenes={scenes}
@@ -1017,6 +1358,8 @@ export default function App() {
               language={language}
               currency={currency}
               onOpenApiHub={() => setActiveTab("api")}
+              scenesCount={scenes.length}
+              onReloadScenes={handleReloadLatestScenes}
             />
             <VideoStudioView
               scenes={scenes}
@@ -1038,6 +1381,8 @@ export default function App() {
               language={language}
               currency={currency}
               onOpenApiHub={() => setActiveTab("api")}
+              scenesCount={scenes.length}
+              onReloadScenes={handleReloadLatestScenes}
             />
             <BookPublishers
               cartoonScenes={cartoonScenes}
@@ -1062,6 +1407,8 @@ export default function App() {
               language={language}
               currency={currency}
               onOpenApiHub={() => setActiveTab("api")}
+              scenesCount={scenes.length}
+              onReloadScenes={handleReloadLatestScenes}
             />
             <VideoEditorView
               clips={timelineClips}
@@ -1099,7 +1446,7 @@ export default function App() {
               language={language}
               currency={currency}
               theme={theme}
-              appVersion="1.0.103"
+              appVersion="1.0.132"
               activeProjectName={activeProjectName}
               activeProjectPath={activeProjectPath}
               autoSaveEnabled={autoSaveEnabled}
@@ -1190,6 +1537,16 @@ export default function App() {
         result={updateResult}
         onResult={setUpdateResult}
       />
+      {undoToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print pointer-events-none fixed bottom-16 left-1/2 z-[120] -translate-x-1/2 rounded-full border border-teal-500/40 bg-slate-900/95 px-4 py-1.5 text-xs font-semibold text-teal-200 shadow-lg backdrop-blur lg:bottom-5"
+        >
+          {undoToast.kind === "undo" ? "↩ " : "↪ "}
+          {undoToast.text}
+        </div>
+      )}
     </div>
   );
 }

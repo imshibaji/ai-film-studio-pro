@@ -15,6 +15,7 @@ import {
   SpendEntry,
 } from "../types/studio";
 import { t } from "../utils/i18n";
+import { confirmOverwrite } from "../utils/contentGuard";
 import { formatMoney, formatRateLabel } from "../utils/currency";
 
 interface CostTrackerViewProps {
@@ -143,7 +144,17 @@ export const CostTrackerView: React.FC<CostTrackerViewProps> = ({
     setEntryUsdOverride("");
   };
 
-  const removeLedger = (id: string) => {
+  const removeLedger = async (id: string) => {
+    const target = ledger.find((item) => item.id === id);
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `খরচের এন্ট্রি "${target?.description || id}"`,
+      enLabel: `ledger entry "${target?.description || id}"`,
+      bnHint: "না/বাতিল চাপলে এই এন্ট্রিটি ডিলিট হবে না।",
+      enHint: "Click Cancel to keep this entry.",
+      danger: true,
+    });
+    if (!ok) return;
     onChangeLedger(ledger.filter((item) => item.id !== id));
   };
 
@@ -515,7 +526,7 @@ export const CostTrackerView: React.FC<CostTrackerViewProps> = ({
                   <td className="py-2.5 text-right">
                     <button
                       type="button"
-                      onClick={() => removeLedger(item.id)}
+                      onClick={() => void removeLedger(item.id)}
                       className="text-slate-500 hover:text-rose-400"
                       title="Delete entry"
                     >

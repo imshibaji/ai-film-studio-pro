@@ -1,7 +1,7 @@
 {
   "name": "ai-film-studio-pro",
   "private": true,
-  "version": "1.0.103",
+  "version": "1.0.132",
   "type": "module",
   "description": "AI Film Studio Pro \u2014 Hybrid local-first & cloud AI film, storyboard, voiceover, comic flipbook, and multi-track NLE desktop studio.",
   "scripts": {

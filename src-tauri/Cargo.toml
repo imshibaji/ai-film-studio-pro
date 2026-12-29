@@ -1,6 +1,6 @@
 [package]
 name = "ai-film-studio-pro"
-version = "1.0.103"
+version = "1.0.132"
 description = "AI Film Studio Pro — Tauri v2 desktop application"
 authors = ["AI Film Studio Pro"]
 edition = "2021"

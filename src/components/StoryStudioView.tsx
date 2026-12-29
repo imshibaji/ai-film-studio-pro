@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -16,6 +16,9 @@ import {
   Code2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import {
   ApiProviderConfig,
@@ -26,12 +29,181 @@ import {
   StoryScene,
 } from "../types/studio";
 import { t } from "../utils/i18n";
+import { confirmOverwrite } from "../utils/contentGuard";
 import { buildDetailedStoryboardMarkdown } from "../utils/storyboard";
 import { renderMarkdownToHtml } from "../utils/markdownPreview";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import { fetchAvailableModels, generateWithLlm, loadAndActivateModel, LlmModelOption } from "../utils/llm";
 import { formatRateLabel } from "../utils/currency";
 import { sortProvidersFreeFirst } from "../utils/storage";
+import {
+  EXTERIOR_LOCATION_PRESETS,
+  buildWorldEnvironmentDirective,
+} from "../utils/promptGuidelines";
+
+type CameraMoveCategory = "exterior" | "action" | "drama";
+
+interface CameraMovePreset {
+  value: string;
+  bn: string;
+  category: CameraMoveCategory;
+}
+
+const CAMERA_MOVE_GROUPS: { id: CameraMoveCategory; labelEn: string; labelBn: string }[] = [
+  {
+    id: "exterior",
+    labelEn: "Exterior, World & City (Hollywood Wide)",
+    labelBn: "আউটার শট, বিল্ডিং, অফিস ও শহর (হলিউড)",
+  },
+  {
+    id: "action",
+    labelEn: "Action, Chase & Dynamic Moves",
+    labelBn: "অ্যাকশন, ধাওয়া ও গতিশীল মুভ",
+  },
+  {
+    id: "drama",
+    labelEn: "Drama, Interior & Character Framing",
+    labelBn: "ড্রামা, ইনডোর ও চরিত্র ফ্রেমিং",
+  },
+];
+
+const CAMERA_MOVE_PRESETS: CameraMovePreset[] = [
+  // Exterior, World, Building, Office & City
+  { value: "Extreme Wide Establishing Shot", bn: "দূর থেকে পুরো শহর, প্রকৃতি বা বিশাল দৃশ্য", category: "exterior" },
+  { value: "Aerial Drone Flyover", bn: "ড্রোন থেকে আকাশে উড়ে শহর/এলাকা দেখানো", category: "exterior" },
+  { value: "Bird's-Eye Top-Down Shot", bn: "সোজা ওপর থেকে রাস্তা, ভবন বা অ্যাকশন", category: "exterior" },
+  { value: "Building Facade Tilt-Up", bn: "বিল্ডিংয়ের নিচ থেকে ওপরের তলা/আকাশে প্যান", category: "exterior" },
+  { value: "City Skyline Reveal", bn: "দূর থেকে পুরো শহরের স্কাইলাইন প্রকাশ", category: "exterior" },
+  { value: "Crane Sweep Descent", bn: "উঁচু থেকে ধীরে নিচে নেমে অ্যাকশনে ঢোকা", category: "exterior" },
+  { value: "Helicopter Orbit Wide", bn: "বিশাল এলাকা বা বিল্ডিংয়ের চারপাশে হেলিকপ্টার শট", category: "exterior" },
+  { value: "Window-to-Exterior Pull-Back", bn: "ঘরের/অফিসের ভেতর থেকে জানালার বাইরে পুরো বিশ্ব", category: "exterior" },
+  { value: "Exterior-to-Interior Push-In", bn: "বাইরে বিল্ডিং/রাস্তা থেকে সরাসরি ভেতরে ঢোকা", category: "exterior" },
+  { value: "Street-Level Tracking Wide", bn: "রাস্তায় হাঁটা, গাড়ি বা ভিড়ের বড় শট", category: "exterior" },
+
+  // Action, Chase & Dynamic Moves
+  { value: "Action Whip Pan", bn: "দ্রুত এক অ্যাকশন থেকে অন্য অ্যাকশনে ঝাঁকানো প্যান", category: "action" },
+  { value: "Car Chase Low-Angle Track", bn: "গাড়ি/বাইকের পিছু ধাওয়ার নিচু গতিশীল শট", category: "action" },
+  { value: "Steadicam Long Follow", bn: "অ্যাকশনের মাঝে মসৃণ লম্বা ট্র্যাকিং শট", category: "action" },
+  { value: "Crash Zoom (Action Punch)", bn: "হঠাৎ দ্রুত জুম ইন করে ধাক্কা বা উত্তেজনা", category: "action" },
+  { value: "Handheld Chaos / Combat", bn: "লড়াই, দৌড় বা উত্তেজনার বাস্তবসম্মত কাঁপা শট", category: "action" },
+  { value: "Dutch Angle (Tension)", bn: "ক্যামেরা কাত করে বিপদ বা অস্থিরতা দেখানো", category: "action" },
+  { value: "Hero Slow-Motion Walk", bn: "ধীর গতিতে নাটকীয় নায়কোচিত প্রবেশ", category: "action" },
+  { value: "360° Dynamic Orbit", bn: "অ্যাকশন বা ড্রামার চারপাশে পূর্ণ বৃত্তাকার ঘোরা", category: "action" },
+
+  // Drama, Interior & Character Framing
+  { value: "Wide Establishing Shot", bn: "পুরো রুম বা লোকেশন একসাথে দেখাতে", category: "drama" },
+  { value: "Slow Dolly Push-In", bn: "আবেগ বাড়াতে ধীরে কাছে যাওয়া", category: "drama" },
+  { value: "Slow Dolly Pull-Back", bn: "দৃশ্য বড় করে দেখাতে পিছিয়ে যাওয়া", category: "drama" },
+  { value: "Medium Two-Shot", bn: "দুজন চরিত্রকে একসাথে ফ্রেমে রাখা", category: "drama" },
+  { value: "Over-the-Shoulder (OTS)", bn: "কথোপকথনের দৃশ্য (কাঁধের পাশ থেকে)", category: "drama" },
+  { value: "Close-Up Reaction", bn: "মুখের অভিব্যক্তি ও চোখে ফোকাস", category: "drama" },
+  { value: "Extreme Close-Up", bn: "চোখ, ঠোঁট বা সূক্ষ্ম আবেগ", category: "drama" },
+  { value: "Detail Insert Shot", bn: "হাত, প্রপস বা গুরুত্বপূর্ণ বস্তু", category: "drama" },
+  { value: "Slow Pan Left to Right", bn: "ক্যামেরা ধীরে ডানদিকে ঘোরানো", category: "drama" },
+  { value: "Tracking Follow Shot", bn: "চরিত্রের সাথে হেঁটে ফলো করা", category: "drama" },
+  { value: "Orbit 180° Arc", bn: "চরিত্রের চারপাশে অর্ধবৃত্তাকার ঘোরা", category: "drama" },
+  { value: "Low-Angle Hero Shot", bn: "নিচ থেকে শক্তি ও গাম্ভীর্য দেখাতে", category: "drama" },
+  { value: "High-Angle Vulnerable Shot", bn: "উপর থেকে অসহায়ত্ব বা বড় দৃশ্য", category: "drama" },
+  { value: "Handheld Intimate", bn: "বাস্তবসম্মত ও আবেগঘন নড়াচড়া", category: "drama" },
+  { value: "Rack Focus (Foreground to BG)", bn: "সামনের বস্তু থেকে দূরের চরিত্রে ফোকাস বদল", category: "drama" },
+  { value: "Silhouette Backlit Wide", bn: "আলোর বিপরীতে নাটকীয় সিলুয়েট শট", category: "drama" },
+];
+
+const VISUAL_CUE_PRESETS: { label: string; cue: string }[] = [
+  { label: "Golden Hour Warm", cue: "warm golden hour sunlight, soft lens flare" },
+  { label: "Soft Night Lamp", cue: "intimate warm night lamp glow, deep soft shadows" },
+  { label: "Moonlight Cool", cue: "cool blue moonlight streaming through window" },
+  { label: "Dramatic Rim Light", cue: "cinematic rim lighting separating subject from background" },
+  { label: "Shallow DOF / Bokeh", cue: "shallow depth of field, creamy anamorphic bokeh" },
+  { label: "35mm Film Look", cue: "35mm anamorphic cinema lens, subtle film grain, rich color grade" },
+  { label: "Rain & Reflections", cue: "gentle rain streaks on glass, glossy wet reflections" },
+  { label: "Intimate Close Framing", cue: "tight cinematic framing, expressive eyes, natural skin texture" },
+  { label: "Moody High Contrast", cue: "chiaroscuro high-contrast moody cinematography" },
+  { label: "City Skyline / Glass Towers", cue: "expansive city skyline, modern glass skyscrapers, atmospheric depth, distant traffic lights" },
+  { label: "Corporate Office Exterior", cue: "sleek multi-story office building facade, reflective glass windows, bustling street foreground, natural daylight" },
+  { label: "Wide Action Scale", cue: "epic wide-angle cinematic scale, dynamic background motion, dust and atmospheric haze, Hollywood blockbuster framing" },
+  { label: "Street Neon Night", cue: "rain-slicked city street at night, glowing neon reflections, moving car headlights, volumetric mist" },
+  { label: "Daylight Architectural", cue: "crisp architectural photography, natural sunlight casting sharp building shadows, clean blue sky" },
+];
+
+
+type CharacterMotionCategory = "posture" | "movement" | "action" | "interaction";
+
+interface CharacterMotionPreset {
+  value: string;
+  bn: string;
+  category: CharacterMotionCategory;
+}
+
+const CHARACTER_MOTION_GROUPS: { id: CharacterMotionCategory; labelEn: string; labelBn: string }[] = [
+  { id: "posture", labelEn: "Rest, Sitting & Posture", labelBn: "বসা, শোয়া ও ভঙ্গি" },
+  { id: "movement", labelEn: "Walking & Movement", labelBn: "হাঁটা, দৌড়ানো ও নড়াচড়া" },
+  { id: "action", labelEn: "Action, Combat & Stunts", labelBn: "অ্যাকশন, ফাইটিং ও স্টান্ট" },
+  { id: "interaction", labelEn: "Emotion, Gesture & Interaction", labelBn: "অভিব্যক্তি, ভঙ্গি ও যোগাযোগ" },
+];
+
+const CHARACTER_MOTION_PRESETS: CharacterMotionPreset[] = [
+  // Rest, Sitting & Posture
+  { value: "Standing Confident", bn: "আত্মবিশ্বাসের সাথে দাঁড়িয়ে থাকা", category: "posture" },
+  { value: "Sitting Upright", bn: "সোজা হয়ে চেয়ারে/বিছানায় বসা", category: "posture" },
+  { value: "Reclining on Couch / Sofa", bn: "কাউচে/সোফায় হেলান দিয়ে আরামে বসা", category: "posture" },
+  { value: "Half-Lying on Bed", bn: "বেডের ওপর অর্ধেক শুয়ে/হেলান দিয়ে থাকা", category: "posture" },
+  { value: "Sleeping Peacefully", bn: "শান্তভাবে ঘুমিয়ে থাকা", category: "posture" },
+  { value: "Leaning Against Wall", bn: "দেওয়ালে হেলান দিয়ে দাঁড়িয়ে থাকা", category: "posture" },
+  { value: "Looking Out Window", bn: "জানালার বাইরে তাকিয়ে ভাবা", category: "posture" },
+  { value: "Checking Phone / Laptop", bn: "ফোন বা ল্যাপটপ ব্যবহার করা", category: "posture" },
+  { value: "Drinking Coffee / Dining", bn: "কফি খাওয়া বা ডাইনিংয়ে খাওয়া", category: "posture" },
+  { value: "Getting Up / Sitting Down", bn: "উঠে দাঁড়ানো বা বসে পড়া", category: "posture" },
+
+  // Walking & Movement
+  { value: "Casual Walking", bn: "স্বাভাবিকভাবে হেঁটে চলা", category: "movement" },
+  { value: "Fast Stride / Hurrying", bn: "তাড়াহুড়ো করে দ্রুত হাঁটা", category: "movement" },
+  { value: "Running / Sprinting", bn: "দ্রুত দৌড়ানো", category: "movement" },
+  { value: "Jumping / Leaping", bn: "লাফ দেওয়া বা ঝাঁপিয়ে পড়া", category: "movement" },
+  { value: "Climbing Stairs", bn: "সিঁড়ি বেয়ে ওঠা/নামা", category: "movement" },
+  { value: "Entering Room / Doorway", bn: "দরজা দিয়ে ঘরে ঢোকা", category: "movement" },
+  { value: "Turning Back to Look", bn: "পেছনে ঘুরে তাকানো", category: "movement" },
+  { value: "Pacing Anxiously", bn: "অস্থির হয়ে এদিক-ওদিক হাঁটা", category: "movement" },
+
+  // Action, Combat & Stunts
+  { value: "Fighting / Punch & Block", bn: "লড়াই, ঘুষি বা প্রতিরোধ করা", category: "action" },
+  { value: "Dodging / Rolling", bn: "আঘাত এড়িয়ে যাওয়া বা গড়িয়ে পড়া", category: "action" },
+  { value: "Chasing / Pursuing", bn: "পিছু ধাওয়া করা", category: "action" },
+  { value: "Falling / Stumbling", bn: "হোঁচট খেয়ে পড়ে যাওয়া", category: "action" },
+  { value: "Lifting / Carrying Heavy", bn: "ভারী কিছু তোলা বা বহন করা", category: "action" },
+  { value: "Driving / Steering Vehicle", bn: "গাড়ি/বাইক চালানো", category: "action" },
+  { value: "Aiming / Taking Cover", bn: "লক্ষ্য স্থির করা বা আড়াল নেওয়া", category: "action" },
+
+  // Emotion, Gesture & Interaction
+  { value: "Talking with Hand Gestures", bn: "হাত নেড়ে কথা বলা", category: "interaction" },
+  { value: "Arguing / Pointing", bn: "তর্ক করা বা আঙুল তুলে বলা", category: "interaction" },
+  { value: "Whispering Close", bn: "কাছে এসে ফিসফিস করে বলা", category: "interaction" },
+  { value: "Hugging / Embracing", bn: "জড়িয়ে ধরা / আলিঙ্গন", category: "interaction" },
+  { value: "Holding Hands", bn: "হাত ধরে থাকা", category: "interaction" },
+  { value: "Comforting / Touching Shoulder", bn: "কাঁধে হাত রেখে সান্ত্বনা দেওয়া", category: "interaction" },
+  { value: "Laughing / Smiling Warmly", bn: "হাসা বা মিষ্টি মুচকি হাসি", category: "interaction" },
+  { value: "Crying / Wiping Tears", bn: "কাঁদা বা চোখের জল মোছা", category: "interaction" },
+  { value: "Shocked Step Back", bn: "চমকে পিছিয়ে যাওয়া", category: "interaction" },
+  { value: "Thinking / Hand on Chin", bn: "থুতনিতে হাত দিয়ে গভীর চিন্তা", category: "interaction" },
+  { value: "Nodding / Agreeing", bn: "মাথা নেড়ে সম্মতি দেওয়া", category: "interaction" },
+];
+
+const EMOTION_TONE_PRESETS: string[] = [
+  "Natural",
+  "Whispered",
+  "Shy / Soft",
+  "Tense",
+  "Emotional",
+  "Romantic",
+  "Angry / Urgent",
+  "Confident",
+  "Sarcastic",
+  "Tearful",
+  "Excited",
+  "Mysterious",
+  "Reflective",
+  "Voiceover (V.O.)",
+];
 
 interface StoryStudioViewProps {
   scenes: StoryScene[];
@@ -67,6 +239,358 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     shotDivisions[0]?.shotNumber || 0
   );
   const activeShot = shotDivisions.find((s) => s.shotNumber === selectedShotNumber);
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(scenes[0]?.id || null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const storyboardPreviewRef = useRef<HTMLDivElement | null>(null);
+  const [collapsedSceneKeys, setCollapsedSceneKeys] = useState<Record<number, boolean>>({});
+  const [aiShotBusyId, setAiShotBusyId] = useState<string | null>(null);
+
+  const bibleCharacterNames = useMemo(() => {
+    const names = new Set<string>();
+    (audience.characterCards || []).forEach((c) => {
+      if (c.name?.trim()) names.add(c.name.trim());
+    });
+    scenes.forEach((sc) =>
+      sc.dialogues.forEach((d) => {
+        if (d.speaker?.trim()) names.add(d.speaker.trim());
+      })
+    );
+    names.add("Narrator");
+    return Array.from(names);
+  }, [audience.characterCards, scenes]);
+
+  const bibleEnvironmentNames = useMemo(() => {
+    const names = new Set<string>();
+    (audience.environmentCards || []).forEach((e) => {
+      if (e.name?.trim()) names.add(e.name.trim());
+    });
+    if (audience.environment?.trim()) names.add(audience.environment.trim());
+    scenes.forEach((sc) => {
+      if (sc.location?.trim()) names.add(sc.location.trim());
+    });
+    return Array.from(names);
+  }, [audience.environmentCards, audience.environment, scenes]);
+
+  const groupedScenes = useMemo(() => {
+    const map = new Map<number, { key: number; title: string; items: { scene: StoryScene; idx: number }[]; totalDur: number }>();
+    scenes.forEach((scene, idx) => {
+      const key = scene.shotNumber && scene.shotNumber >= 1 ? scene.shotNumber : 0;
+      let group = map.get(key);
+      if (!group) {
+        const div = key > 0 ? shotDivisions.find((d) => d.shotNumber === key) : undefined;
+        group = {
+          key,
+          title:
+            key === 0
+              ? language === "bn"
+                ? "সাধারণ / অ্যাসাইনহীন শট"
+                : "General / Unassigned Shots"
+              : div?.act || (language === "bn" ? `সিন ${key}` : `Scene ${key}`),
+          items: [],
+          totalDur: 0,
+        };
+        map.set(key, group);
+      }
+      group.items.push({ scene, idx });
+      group.totalDur += Number(scene.durationSec) || 0;
+    });
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.key === 0) return 1;
+      if (b.key === 0) return -1;
+      return a.key - b.key;
+    });
+  }, [scenes, shotDivisions, language]);
+
+  // Default collapse all except the first scene when there are many scenes
+  const initCollapsedRef = useRef(false);
+  useEffect(() => {
+    if (initCollapsedRef.current || groupedScenes.length <= 1) return;
+    initCollapsedRef.current = true;
+    const next: Record<number, boolean> = {};
+    groupedScenes.forEach((g, i) => {
+      if (i > 0) next[g.key] = true;
+    });
+    setCollapsedSceneKeys(next);
+  }, [groupedScenes]);
+
+  // Sync active shot highlight & smooth scroll in right-hand Master Storyboard HTML preview
+  useEffect(() => {
+    if (!showStoryboardMd || mdViewMode !== "html" || !storyboardPreviewRef.current) return;
+    const container = storyboardPreviewRef.current;
+    container.querySelectorAll(".storyboard-active-shot").forEach((el) => {
+      el.classList.remove("storyboard-active-shot");
+    });
+    const activeSc = scenes.find((x) => x.id === activeSceneId);
+    if (!activeSc) return;
+    const targetToken = `Shot ${activeSc.sceneNumber}:`;
+    const headings = Array.from(container.querySelectorAll("h3"));
+    const match = headings.find((h) => (h.textContent || "").includes(targetToken));
+    if (match) {
+      match.classList.add("storyboard-active-shot");
+      match.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [activeSceneId, scenes, mdViewMode, showStoryboardMd]);
+
+  const toggleSceneGroup = (key: number) => {
+    setCollapsedSceneKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const setAllGroupsCollapsed = (collapsed: boolean) => {
+    const next: Record<number, boolean> = {};
+    groupedScenes.forEach((g) => {
+      next[g.key] = collapsed;
+    });
+    setCollapsedSceneKeys(next);
+  };
+
+  const addSceneToGroup = (groupKey: number) => {
+    const groupItems = scenes.filter(
+      (x) => (x.shotNumber && x.shotNumber >= 1 ? x.shotNumber : 0) === groupKey
+    );
+    const lastScene = groupItems[groupItems.length - 1];
+    const stamp = Date.now();
+    const newScene: StoryScene = {
+      id: `sc-${stamp}-${Math.random().toString(36).slice(2, 5)}`,
+      sceneNumber: scenes.length + 1,
+      shotNumber: groupKey > 0 ? groupKey : undefined,
+      title:
+        groupKey > 0
+          ? `Scene ${groupKey} · Shot ${groupItems.length + 1}`
+          : `Shot ${scenes.length + 1}`,
+      location: lastScene?.location || audience.environment || "Modern Studio Interior",
+      visualPrompt: "Cinematic medium shot, warm rim lighting, shallow depth of field",
+      cameraMove: "Slow Dolly Push-In",
+      durationSec: 6,
+      dialogues: [
+        {
+          id: `dl-${stamp}`,
+          speaker: lastScene?.dialogues[0]?.speaker || bibleCharacterNames[0] || "Narrator",
+          emotion: "Natural",
+          language: defaultDialogueLang,
+          text:
+            defaultDialogueLang === "bn"
+              ? "এখানে নতুন শটের সংলাপ লিখুন..."
+              : defaultDialogueLang === "hi"
+              ? "यहाँ नए शॉट का संवाद लिखें..."
+              : "Write spoken line here...",
+        },
+      ],
+    };
+    setCollapsedSceneKeys((prev) => ({ ...prev, [groupKey]: false }));
+    insertSceneAfter(lastScene?.id || activeSceneId, newScene);
+  };
+
+  const handleQuickAiShotAction = async (
+    scene: StoryScene,
+    action: "polish_visual" | "suggest_camera" | "polish_dialogue" | "split_shot"
+  ) => {
+    if (!activeProvider) {
+      setErrorMsg(
+        language === "bn"
+          ? "AI ব্যবহার করতে API Hub থেকে একটি LLM চালু করুন।"
+          : "Enable an LLM in API Hub to use quick AI shot actions."
+      );
+      return;
+    }
+    const labelMap: Record<typeof action, { bn: string; en: string }> = {
+      polish_visual: { bn: `শট ${scene.sceneNumber}-এর Visual Prompt`, en: `Visual Prompt of Shot ${scene.sceneNumber}` },
+      suggest_camera: { bn: `শট ${scene.sceneNumber}-এর Camera Move`, en: `Camera Move of Shot ${scene.sceneNumber}` },
+      polish_dialogue: { bn: `শট ${scene.sceneNumber}-এর ডায়লগ`, en: `Dialogue of Shot ${scene.sceneNumber}` },
+      split_shot: { bn: `শট ${scene.sceneNumber}-কে ২টি সাব-শটে ভাগ করা`, en: `Splitting Shot ${scene.sceneNumber} into 2 sub-shots` },
+    };
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: labelMap[action].bn,
+      enLabel: labelMap[action].en,
+      bnHint: "Cancel চাপলে আগের লেখা অপরিবর্তিত থাকবে।",
+      enHint: "Click Cancel to keep your current shot text unchanged.",
+    });
+    if (!ok) return;
+
+    setAiShotBusyId(scene.id);
+    setErrorMsg(null);
+    const dlgLang =
+      defaultDialogueLang === "bn"
+        ? "Bengali (বাংলা)"
+        : defaultDialogueLang === "hi"
+        ? "Hindi (हिन्दी)"
+        : "English";
+    const parentDiv = scene.shotNumber
+      ? shotDivisions.find((d) => d.shotNumber === scene.shotNumber)
+      : undefined;
+    const dialogueSummary = scene.dialogues
+      .map((d) => `${d.speaker || "Character"} (${d.emotion || "Natural"}${d.action ? `, Motion: ${d.action}` : ""}): ${d.text || ""}`)
+      .filter((line) => line.trim().length > 0)
+      .join(" | ");
+    const matchedChars = (audience.characterCards || [])
+      .filter((c) => {
+        const nm = (c.name || "").trim().toLowerCase();
+        if (!nm) return false;
+        return (
+          scene.dialogues.some((d) => (d.speaker || "").toLowerCase().includes(nm)) ||
+          (scene.title || "").toLowerCase().includes(nm)
+        );
+      })
+      .map((c) =>
+        [c.name, c.ageBuild, c.wardrobe, c.visualSignature].filter(Boolean).join(", ")
+      )
+      .join(" ; ");
+
+    // Story-first context WITHOUT stale old visualPrompt so AI builds fresh visuals from real scene anchors
+    const storyFirstCtx = [
+      parentDiv ? `Parent Scene Title: SCENE ${parentDiv.shotNumber} — ${parentDiv.act}` : (scene.shotNumber ? `Parent Scene: SCENE ${scene.shotNumber}` : ""),
+      parentDiv?.beat ? `Scene Story Beat: ${parentDiv.beat}` : "",
+      `Shot Title: ${scene.title}`,
+      `Location / Setting: ${scene.location}`,
+      `Camera Move: ${scene.cameraMove}`,
+      scene.characterMotion ? `Character Motion / Acting: ${scene.characterMotion}` : "",
+      matchedChars ? `Character Sheet: ${matchedChars}` : "",
+      dialogueSummary ? `Dialogue, Emotions & Character Actions: ${dialogueSummary}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const ctx = `${storyFirstCtx}\nCurrent Visual Note: ${scene.visualPrompt}`;
+
+    try {
+      const worldDirective = buildWorldEnvironmentDirective(storyFirstCtx);
+      if (action === "polish_visual") {
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a Hollywood film cinematographer. Generate a brand-new, concrete visual prompt strictly from the provided Parent Scene Title, Shot Title, Location, Character Sheet, Camera Move, Character Motion / Acting, and Dialogue, Emotions & Character Actions. Ignore any generic placeholder phrasing. Depict the EXACT body posture/motion (e.g. walking, sitting, reclining on couch, half-lying on bed, fighting, running, jumping, talking gestures), exact setting/architecture scale, facial expressions, lighting, framing, and mood matching the dialogue flow and scene title. Output ONLY 1 rich English prompt paragraph (no quotes, no markdown, no intro).",
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          storyFirstCtx
+        );
+        updateScene(scene.id, { visualPrompt: res.text.trim().replace(/^["']|["']$/g, "") });
+        setProcessStatus({ phase: "ready", message: `Built Visual Prompt from Scene Title, Location & Dialogue for Shot ${scene.sceneNumber}.` });
+      } else if (action === "suggest_camera") {
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a Hollywood film director. Choose the single best camera movement strictly based on the Parent Scene Title, Shot Title, Location, and Dialogue & Emotions. If the scene describes a building, office exterior, city, street, crowd, or large-scale action, strongly prefer exterior/wide/aerial/crane/tracking moves (e.g. 'Aerial Drone Flyover', 'Building Facade Tilt-Up', 'City Skyline Reveal', 'Crane Sweep Descent', 'Car Chase Low-Angle Track', 'Exterior-to-Interior Push-In', 'Street-Level Tracking Wide'). Return ONLY a short camera movement name (3-6 words). No extra text.",
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          storyFirstCtx
+        );
+        updateScene(scene.id, { cameraMove: res.text.trim().replace(/^["']|["']$/g, "").slice(0, 60) });
+        setProcessStatus({ phase: "ready", message: `Updated Camera Move for Shot ${scene.sceneNumber}.` });
+      } else if (action === "polish_dialogue") {
+        const res = await generateWithLlm(
+          activeProvider,
+          `You are a screenwriter. Rewrite the dialogue lines naturally & emotionally STRICTLY in ${dlgLang}. Return ONLY a JSON array: [{"speaker":"...","emotion":"...","text":"..."}]`,
+          ctx
+        );
+        const match = res.text.match(/\[[\s\S]*\]/);
+        if (match) {
+          const parsed = JSON.parse(match[0]);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const stamp = Date.now();
+            updateScene(scene.id, {
+              dialogues: parsed.map((d: Record<string, unknown>, i: number) => ({
+                id: `dl-${stamp}-${i}`,
+                speaker: String(d.speaker || scene.dialogues[i]?.speaker || "Lead"),
+                emotion: String(d.emotion || "Natural"),
+                language: defaultDialogueLang,
+                text: String(d.text || ""),
+              })),
+            });
+          }
+        }
+        setProcessStatus({ phase: "ready", message: `Polished dialogue for Shot ${scene.sceneNumber}.` });
+      } else if (action === "split_shot") {
+        const res = await generateWithLlm(
+          activeProvider,
+          `You are a film director. Split this shot into 2 sequential shorter camera sub-shots (e.g. Wide/Medium then Close-Up Reaction). Keep dialogue STRICTLY in ${dlgLang} and visualPrompt in pure ENGLISH. Return ONLY JSON array: [{"title":"...","cameraMove":"...","visualPrompt":"...","durationSec":4,"dialogues":[{"speaker":"...","emotion":"...","text":"..."}]}]`,
+          ctx
+        );
+        const match = res.text.match(/\[[\s\S]*\]/);
+        if (!match) throw new Error("LLM did not return valid sub-shot JSON.");
+        const parsed = JSON.parse(match[0]);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const stamp = Date.now();
+          const subShots: StoryScene[] = parsed.map((item: Record<string, unknown>, i: number) => ({
+            id: `sc-${stamp}-sub-${i}`,
+            sceneNumber: scene.sceneNumber + i,
+            shotNumber: scene.shotNumber,
+            title: String(item.title || `${scene.title} (${i + 1})`),
+            location: scene.location,
+            cameraMove: String(item.cameraMove || "Slow Dolly Push-In"),
+            visualPrompt: String(item.visualPrompt || scene.visualPrompt),
+            durationSec: Math.max(2, Number(item.durationSec) || Math.max(3, Math.round(scene.durationSec / 2))),
+            dialogues: Array.isArray(item.dialogues) && item.dialogues.length > 0
+              ? item.dialogues.map((d: Record<string, unknown>, j: number) => ({
+                  id: `dl-${stamp}-${i}-${j}`,
+                  speaker: String(d.speaker || "Lead"),
+                  emotion: String(d.emotion || "Natural"),
+                  language: defaultDialogueLang,
+                  text: String(d.text || ""),
+                }))
+              : scene.dialogues.map((d, j) => ({ ...d, id: `dl-${stamp}-${i}-${j}` })),
+          }));
+          const pos = scenes.findIndex((x) => x.id === scene.id);
+          if (pos >= 0) {
+            const next = [...scenes];
+            next.splice(pos, 1, ...subShots);
+            onChangeScenes(reindexScenes(next));
+            setActiveSceneId(subShots[0].id);
+          }
+        }
+        setProcessStatus({ phase: "ready", message: `Split Shot ${scene.sceneNumber} into sub-shots.` });
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAiShotBusyId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (scenes.length === 0) {
+      if (activeSceneId !== null) setActiveSceneId(null);
+      return;
+    }
+    if (!activeSceneId || !scenes.some((s) => s.id === activeSceneId)) {
+      setActiveSceneId(scenes[0].id);
+    }
+  }, [scenes, activeSceneId]);
+
+  const scrollToScene = (id: string) => {
+    setTimeout(() => {
+      cardRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 60);
+  };
+
+  const reindexScenes = (list: StoryScene[]): StoryScene[] =>
+    list.map((s, idx) => ({ ...s, sceneNumber: idx + 1 }));
+
+  const insertSceneAfter = (targetId: string | null, newScene: StoryScene) => {
+    const idx = targetId ? scenes.findIndex((s) => s.id === targetId) : -1;
+    const next = [...scenes];
+    const insertAt = idx >= 0 ? idx + 1 : next.length;
+    next.splice(insertAt, 0, newScene);
+    onChangeScenes(reindexScenes(next));
+    setActiveSceneId(newScene.id);
+    scrollToScene(newScene.id);
+  };
+
+  const moveSceneByDelta = (id: string, delta: -1 | 1) => {
+    const idx = scenes.findIndex((s) => s.id === id);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= scenes.length) return;
+    const next = [...scenes];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    onChangeScenes(reindexScenes(next));
+    setActiveSceneId(id);
+    scrollToScene(id);
+  };
+
 
   const SAMPLE_CREATIVE_PROMPTS = [
     {
@@ -111,25 +635,36 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   };
 
   const handleCreateSceneForShot = (shot?: ShotDivision) => {
+    const activeScene = scenes.find((s) => s.id === activeSceneId);
     const nextNum = scenes.length + 1;
     const leadSpeaker = (audience.charactersSummary || "Lead").split(/[,(]/)[0].trim() || "Lead";
     const sPrompt = promptInput.trim() || shot?.beat || `Cinematic scene for ${audience.productName || "AI Film"}`;
     const newScene: StoryScene = {
       id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       sceneNumber: nextNum,
-      shotNumber: shot?.shotNumber,
+      shotNumber: shot?.shotNumber ?? activeScene?.shotNumber,
       title: shot ? `Shot ${shot.shotNumber} — ${shot.act}` : `Shot ${nextNum}`,
-      location: audience.environment || "Atmospheric cinematic setting",
+      location: activeScene?.location || audience.environment || "Atmospheric cinematic setting",
       visualPrompt: `${sPrompt}${shot ? ` | Shot framing: ${shot.camera}` : ""}`,
       cameraMove: shot?.camera || "Slow Dolly Push-In",
       durationSec: shot?.durationSec || 6,
       dialogues: makeDialogueForLang(leadSpeaker, shot?.act || `Shot ${nextNum}`, defaultDialogueLang),
     };
-    onChangeScenes([...scenes, newScene]);
+    insertSceneAfter(activeSceneId, newScene);
   };
 
-  const handleGenerateAllShotsToScenes = () => {
+  const handleGenerateAllShotsToScenes = async () => {
     if (shotDivisions.length === 0) return;
+    if (scenes.length > 0) {
+      const ok = await confirmOverwrite(true, {
+        language,
+        bnLabel: `Story Studio-তে থাকা ${scenes.length}টি শট ও ডায়লগ`,
+        enLabel: `${scenes.length} existing shot(s) & dialogue in Story Studio`,
+        bnHint: "Cancel চাপলে আগের সব শট ও ডায়লগ অপরিবর্তিত থাকবে।",
+        enHint: "Click Cancel to keep all existing shots & dialogue intact.",
+      });
+      if (!ok) return;
+    }
     const leadSpeaker = (audience.charactersSummary || "Lead").split(/[,(]/)[0].trim() || "Lead";
     const rawChars = (audience.charactersSummary || "")
       .split(/[,\n]+/)
@@ -470,34 +1005,60 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     }
   };
 
-  const addScene = () => {
+  const addSceneAfter = (targetId: string | null = activeSceneId) => {
+    const refScene = targetId ? scenes.find((s) => s.id === targetId) : undefined;
     const nextNum = scenes.length + 1;
+    const stamp = Date.now();
     const newScene: StoryScene = {
-      id: `sc-${Date.now()}`,
+      id: `sc-${stamp}-${Math.random().toString(36).slice(2, 5)}`,
       sceneNumber: nextNum,
-      title: `Shot ${nextNum}`,
-      location: "Modern Studio Interior",
+      shotNumber: refScene?.shotNumber,
+      title: refScene?.shotNumber
+        ? `Scene ${refScene.shotNumber} · New Shot`
+        : `Shot ${nextNum}`,
+      location: refScene?.location || audience.environment || "Modern Studio Interior",
       visualPrompt: "Cinematic medium shot, warm rim lighting, shallow depth of field",
       cameraMove: "Slow Dolly In",
       durationSec: 6,
       dialogues: [
         {
-          id: `dl-${Date.now()}`,
-          speaker: "Narrator",
-          emotion: "Confident",
-          text: audience.ctaText || "Your story begins right here.",
+          id: `dl-${stamp}`,
+          speaker: refScene?.dialogues[0]?.speaker || "Narrator",
+          emotion: "Natural",
+          language: defaultDialogueLang,
+          text:
+            defaultDialogueLang === "bn"
+              ? "এখানে নতুন শটের সংলাপ লিখুন..."
+              : defaultDialogueLang === "hi"
+              ? "यहाँ नए शॉट का संवाद लिखें..."
+              : audience.ctaText || "Your story begins right here.",
         },
       ],
     };
-    onChangeScenes([...scenes, newScene]);
+    insertSceneAfter(targetId, newScene);
   };
 
-  const removeScene = (id: string) => {
-    onChangeScenes(
-      scenes
-        .filter((s) => s.id !== id)
-        .map((s, idx) => ({ ...s, sceneNumber: idx + 1 }))
-    );
+  const addScene = () => addSceneAfter(activeSceneId);
+
+  const removeScene = async (id: string) => {
+    const target = scenes.find((s) => s.id === id);
+    if (!target) return;
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `শট ${target.sceneNumber} (${target.title})`,
+      enLabel: `Shot ${target.sceneNumber} (${target.title})`,
+      bnHint: "না/বাতিল চাপলে এই শটটি ডিলিট হবে না।",
+      enHint: "Click Cancel to keep this shot.",
+      danger: true,
+    });
+    if (!ok) return;
+    const removedIdx = scenes.findIndex((s) => s.id === id);
+    const nextList = reindexScenes(scenes.filter((s) => s.id !== id));
+    onChangeScenes(nextList);
+    if (activeSceneId === id) {
+      const fallback = nextList[Math.min(Math.max(removedIdx, 0), nextList.length - 1)];
+      setActiveSceneId(fallback?.id || null);
+    }
   };
 
   const updateScene = (id: string, patch: Partial<StoryScene>) => {
@@ -529,7 +1090,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   const updateDialogue = (
     sceneId: string,
     dialogueId: string,
-    field: "speaker" | "emotion" | "text" | "language",
+    field: "speaker" | "emotion" | "action" | "text" | "language",
     value: string
   ) => {
     const scene = scenes.find((s) => s.id === sceneId);
@@ -541,9 +1102,19 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     });
   };
 
-  const removeDialogue = (sceneId: string, dialogueId: string) => {
+  const removeDialogue = async (sceneId: string, dialogueId: string) => {
     const scene = scenes.find((s) => s.id === sceneId);
     if (!scene) return;
+    const line = scene.dialogues.find((d) => d.id === dialogueId);
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `${line?.speaker || "সংলাপ"}: "${(line?.text || "").slice(0, 32)}"`,
+      enLabel: `${line?.speaker || "Dialogue"}: "${(line?.text || "").slice(0, 32)}"`,
+      bnHint: "না/বাতিল চাপলে এই সংলাপ লাইনটি মুছবে না।",
+      enHint: "Click Cancel to keep this dialogue line.",
+      danger: true,
+    });
+    if (!ok) return;
     updateScene(sceneId, {
       dialogues: scene.dialogues.filter((d) => d.id !== dialogueId),
     });
@@ -903,11 +1474,44 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
         {/* LEFT: Editable Scenes & Multi-Language Dialogue */}
         <div className="space-y-4 xl:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-300">
-              {language === "bn"
-                ? "শট ও ডায়লগ এডিটর (বাঁ দিকে)"
-                : "Shots & Dialogue Editor"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-300">
+                {language === "bn"
+                  ? "শট ও ডায়লগ এডিটর"
+                  : "Shots & Dialogue Editor"}
+              </span>
+              <button
+                type="button"
+                onClick={addScene}
+                title={
+                  language === "bn"
+                    ? "হাইলাইট করা শটের ঠিক পরেই নতুন শট যোগ করুন"
+                    : "Insert a new shot right after the highlighted shot"
+                }
+                className="inline-flex items-center gap-1 rounded-md bg-teal-500 px-2 py-0.5 text-[10.5px] font-bold text-slate-950 transition hover:bg-teal-400"
+              >
+                <Plus className="h-3 w-3" />
+                {language === "bn" ? "নতুন শট (পরে)" : "Add Shot After"}
+              </button>
+              {groupedScenes.length > 1 && (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAllGroupsCollapsed(false)}
+                    className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:border-teal-500/50 hover:text-teal-200"
+                  >
+                    {language === "bn" ? "সব খুলুন" : "Expand All"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllGroupsCollapsed(true)}
+                    className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:border-teal-500/50 hover:text-teal-200"
+                  >
+                    {language === "bn" ? "সব গোটান" : "Collapse All"}
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-slate-400">
                 {language === "bn" ? "ডায়লগ ভাষা:" : "Dialogue Lang:"}
@@ -936,179 +1540,511 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
             </div>
           </div>
 
-          {/* Add Shot */}
-      <div className="space-y-4">
-        {scenes.map((scene) => (
-          <div
-            key={scene.id}
-            className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5"
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/15 font-mono text-xs font-bold text-teal-300">
-                  {scene.sceneNumber}
-                </span>
-                {scene.shotNumber && (
-                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
-                    SCENE {scene.shotNumber}
-                  </span>
-                )}
-                <input
-                  type="text"
-                  value={scene.title}
-                  onChange={(e) =>
-                    updateScene(scene.id, { title: e.target.value })
-                  }
-                  className="rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-semibold text-slate-100 hover:border-slate-700 focus:border-teal-500 focus:bg-slate-950 focus:outline-none"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400">Duration (s):</span>
-                <input
-                  type="number"
-                  min={2}
-                  max={120}
-                  value={scene.durationSec}
-                  onChange={(e) =>
-                    updateScene(scene.id, {
-                      durationSec: Math.max(2, Number(e.target.value) || 5),
-                    })
-                  }
-                  className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeScene(scene.id)}
-                  className="rounded-lg border border-slate-800 p-1.5 text-slate-400 hover:border-rose-500/40 hover:text-rose-400"
-                  title="Delete scene"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
+          {/* Reusable Datalists for Guided Manual Editing */}
+          <datalist id="ss-speaker-list">
+            {bibleCharacterNames.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <datalist id="ss-env-list">
+            {Array.from(new Set([...bibleEnvironmentNames, ...EXTERIOR_LOCATION_PRESETS])).map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <datalist id="ss-emotion-list">
+            {EMOTION_TONE_PRESETS.map((tName) => (
+              <option key={tName} value={tName} />
+            ))}
+          </datalist>
+          <datalist id="ss-motion-list">
+            {CHARACTER_MOTION_PRESETS.map((mp) => (
+              <option key={mp.value} value={mp.value}>
+                {mp.bn}
+              </option>
+            ))}
+          </datalist>
 
-            <div className="grid gap-4 md:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs text-slate-400">
-                  Location
-                </label>
-                <input
-                  type="text"
-                  value={scene.location}
-                  onChange={(e) =>
-                    updateScene(scene.id, { location: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-slate-400">
-                  Camera Move
-                </label>
-                <input
-                  type="text"
-                  value={scene.cameraMove}
-                  onChange={(e) =>
-                    updateScene(scene.id, { cameraMove: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-slate-400">
-                  Visual Prompt
-                </label>
-                <input
-                  type="text"
-                  value={scene.visualPrompt}
-                  onChange={(e) =>
-                    updateScene(scene.id, { visualPrompt: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Dialogues */}
-            <div className="mt-4 space-y-2 border-t border-slate-800 pt-4">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
-                  <MessageSquare className="h-3.5 w-3.5 text-teal-400" />
-                  Dialogue Flow
-                </span>
-                <button
-                  type="button"
-                  onClick={() => addDialogue(scene.id)}
-                  className="text-xs font-semibold text-teal-300 hover:text-teal-200"
-                >
-                  + Add Line
-                </button>
-              </div>
-              {scene.dialogues.map((line) => (
+          {/* Scene-wise Collapsible Grouping */}
+          <div className="space-y-3">
+            {groupedScenes.map((group) => {
+              const isCollapsed = Boolean(collapsedSceneKeys[group.key]);
+              const hasActiveChild = group.items.some((it) => it.scene.id === activeSceneId);
+              return (
                 <div
-                  key={line.id}
-                  className="grid gap-2 rounded-xl border border-slate-800/80 bg-slate-950/80 p-2.5 sm:grid-cols-12"
+                  key={`scene-grp-${group.key}`}
+                  className={`overflow-hidden rounded-2xl border transition ${
+                    hasActiveChild
+                      ? "border-teal-500/50 bg-slate-900/40"
+                      : "border-slate-800 bg-slate-900/30"
+                  }`}
                 >
-                  <input
-                    type="text"
-                    value={line.speaker}
-                    onChange={(e) =>
-                      updateDialogue(scene.id, line.id, "speaker", e.target.value)
-                    }
-                    className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-teal-200 sm:col-span-2"
-                    placeholder="Speaker"
-                  />
-                  <input
-                    type="text"
-                    value={line.emotion}
-                    onChange={(e) =>
-                      updateDialogue(scene.id, line.id, "emotion", e.target.value)
-                    }
-                    className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 sm:col-span-2"
-                    placeholder="Tone"
-                  />
-                  <select
-                    value={line.language || defaultDialogueLang}
-                    onChange={(e) =>
-                      updateDialogue(scene.id, line.id, "language", e.target.value)
-                    }
-                    title="Dialogue Language"
-                    className="rounded-lg border border-slate-800 bg-slate-900 px-1.5 py-1.5 text-[11px] font-semibold text-amber-300 sm:col-span-2"
+                  {/* Group Header */}
+                  <div
+                    onClick={() => toggleSceneGroup(group.key)}
+                    className="flex cursor-pointer flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 hover:bg-slate-900/80"
                   >
-                    <option value="bn">বাংলা</option>
-                    <option value="hi">हिन्दी</option>
-                    <option value="en">EN</option>
-                    <option value="multi">Multi</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={line.text}
-                    onChange={(e) =>
-                      updateDialogue(scene.id, line.id, "text", e.target.value)
-                    }
-                    className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-5"
-                    placeholder={
-                      (line.language || defaultDialogueLang) === "bn"
-                        ? "বাংলা সংলাপ লিখুন..."
-                        : (line.language || defaultDialogueLang) === "hi"
-                        ? "हिंदी संवाद लिखें..."
-                        : "Dialogue line..."
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeDialogue(scene.id, line.id)}
-                    className="flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 sm:col-span-1"
-                    title="Remove line"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      {isCollapsed ? (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-teal-400" />
+                      )}
+                      <span className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10.5px] font-bold text-amber-300">
+                        {group.key > 0 ? `SCENE ${group.key}` : "GENERAL"}
+                      </span>
+                      <span className="truncate text-xs font-bold text-slate-100">
+                        {group.title}
+                      </span>
+                      <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                        {group.items.length} {language === "bn" ? "শট" : group.items.length === 1 ? "shot" : "shots"} · {group.totalDur}s
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addSceneToGroup(group.key);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-bold text-emerald-200 hover:bg-emerald-500/25"
+                      title={
+                        language === "bn"
+                          ? "এই সিনের ভেতরেই নতুন শট যোগ করুন"
+                          : "Add a new shot inside this scene"
+                      }
+                    >
+                      <Plus className="h-3 w-3" />
+                      {language === "bn" ? "শট যোগ" : "Add Shot"}
+                    </button>
+                  </div>
+
+                  {/* Group Body */}
+                  {!isCollapsed && (
+                    <div className="space-y-3 p-3">
+                      {group.items.map(({ scene, idx }) => {
+                        const isActive = activeSceneId === scene.id;
+                        const isAiBusy = aiShotBusyId === scene.id;
+                        return (
+                          <div
+                            key={scene.id}
+                            ref={(el) => {
+                              cardRefs.current[scene.id] = el;
+                            }}
+                            onClick={() => setActiveSceneId(scene.id)}
+                            onFocusCapture={() => setActiveSceneId(scene.id)}
+                            className={`rounded-2xl border p-4 transition-all duration-150 ${
+                              isActive
+                                ? "border-teal-400/90 bg-slate-900/95 ring-2 ring-teal-500/35 shadow-lg shadow-teal-950/40"
+                                : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                            }`}
+                          >
+                            {/* Shot Header — Clean, zero overflow */}
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
+                                <span
+                                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                                    isActive
+                                      ? "bg-teal-500 text-slate-950"
+                                      : "bg-teal-500/15 text-teal-300"
+                                  }`}
+                                >
+                                  {scene.sceneNumber}
+                                </span>
+                                {isActive && (
+                                  <span className="shrink-0 rounded bg-teal-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-teal-300">
+                                    {language === "bn" ? "অ্যাক্টিভ" : "ACTIVE"}
+                                  </span>
+                                )}
+                                <input
+                                  type="text"
+                                  value={scene.title}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, { title: e.target.value })
+                                  }
+                                  className="min-w-[120px] flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-slate-100 hover:border-slate-700 focus:border-teal-500 focus:bg-slate-950 focus:outline-none"
+                                />
+                              </div>
+
+                              <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+                                <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950/90 p-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      moveSceneByDelta(scene.id, -1);
+                                    }}
+                                    className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-teal-300 disabled:cursor-not-allowed disabled:opacity-30"
+                                    title={language === "bn" ? "শট উপরে নিন" : "Move shot up"}
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === scenes.length - 1}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      moveSceneByDelta(scene.id, 1);
+                                    }}
+                                    className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-teal-300 disabled:cursor-not-allowed disabled:opacity-30"
+                                    title={language === "bn" ? "শট নিচে নিন" : "Move shot down"}
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addSceneAfter(scene.id);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-500/10 px-2 py-1 text-[10.5px] font-semibold text-teal-200 hover:bg-teal-500/20"
+                                  title={
+                                    language === "bn"
+                                      ? "এই শটের ঠিক পরেই নতুন শট যোগ করুন"
+                                      : "Insert new shot right after this shot"
+                                  }
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  <span className="hidden sm:inline">
+                                    {language === "bn" ? "পরে" : "After"}
+                                  </span>
+                                </button>
+                                <span className="ml-0.5 text-[11px] text-slate-400">Dur:</span>
+                                <input
+                                  type="number"
+                                  min={2}
+                                  max={120}
+                                  value={scene.durationSec}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, {
+                                      durationSec: Math.max(2, Number(e.target.value) || 5),
+                                    })
+                                  }
+                                  className="w-12 rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-1 text-center text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void removeScene(scene.id);
+                                  }}
+                                  className="rounded-lg border border-slate-800 p-1.5 text-slate-400 hover:border-rose-500/40 hover:text-rose-400"
+                                  title={language === "bn" ? "শট ডিলিট করুন" : "Delete shot"}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Row 1: Location | Compact AI Quick Actions */}
+                            <div className="grid gap-3 sm:grid-cols-12">
+                              <div className="min-w-0 sm:col-span-7">
+                                <label className="mb-1 block text-xs text-slate-400">
+                                  {language === "bn" ? "Location (লোকেশন)" : "Location"}
+                                </label>
+                                <input
+                                  type="text"
+                                  list="ss-env-list"
+                                  value={scene.location}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, { location: e.target.value })
+                                  }
+                                  className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
+                                />
+                              </div>
+                              <div className="min-w-0 sm:col-span-5">
+                                <label className="mb-1 block text-xs text-slate-400">
+                                  {language === "bn" ? "AI কুইক অ্যাকশন" : "AI Quick Action"}
+                                </label>
+                                <select
+                                  value=""
+                                  disabled={isAiBusy}
+                                  onChange={(e) => {
+                                    const val = e.target.value as
+                                      | ""
+                                      | "polish_visual"
+                                      | "suggest_camera"
+                                      | "polish_dialogue"
+                                      | "split_shot";
+                                    if (!val) return;
+                                    e.target.value = "";
+                                    void handleQuickAiShotAction(scene, val);
+                                  }}
+                                  className="w-full min-w-0 rounded-lg border border-purple-500/40 bg-purple-500/15 px-2.5 py-2 text-xs font-semibold text-purple-200 focus:border-purple-400 focus:outline-none disabled:opacity-50"
+                                  title={language === "bn" ? "কুইক AI অ্যাকশন" : "Quick AI Action"}
+                                >
+                                  <option value="">{isAiBusy ? "AI Working..." : "✨ AI Assistant..."}</option>
+                                  <option value="polish_visual">
+                                    {language === "bn" ? "Visual Prompt (EN) ঠিক করুন" : "Polish Visual Prompt (EN)"}
+                                  </option>
+                                  <option value="suggest_camera">
+                                    {language === "bn" ? "Camera Move সাজেস্ট" : "Suggest Camera Move"}
+                                  </option>
+                                  <option value="polish_dialogue">
+                                    {language === "bn" ? "ডায়লগ সুন্দর করুন" : "Polish Dialogue"}
+                                  </option>
+                                  <option value="split_shot">
+                                    {language === "bn" ? "২টি সাব-শটে ভাগ করুন" : "Split into 2 Sub-Shots"}
+                                  </option>
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Row 2: Camera Move (own clean row) + Active Preset stays selected */}
+                            <div className="mt-3">
+                              <label className="mb-1 block text-xs text-slate-400">
+                                {language === "bn" ? "Camera Move (ক্যামেরা অ্যাঙ্গেল)" : "Camera Move"}
+                              </label>
+                              <div className="grid gap-2 sm:grid-cols-12">
+                                <input
+                                  type="text"
+                                  value={scene.cameraMove}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, { cameraMove: e.target.value })
+                                  }
+                                  placeholder="e.g. Slow Dolly Push-In"
+                                  className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-teal-500 focus:outline-none sm:col-span-6"
+                                />
+                                <select
+                                  value={
+                                    CAMERA_MOVE_PRESETS.some((cp) => cp.value === scene.cameraMove)
+                                      ? scene.cameraMove
+                                      : ""
+                                  }
+                                  onChange={(e) => {
+                                    if (!e.target.value) return;
+                                    updateScene(scene.id, { cameraMove: e.target.value });
+                                  }}
+                                  className="w-full min-w-0 rounded-lg border border-teal-500/40 bg-slate-900 px-2.5 py-2 text-xs font-semibold text-teal-200 focus:border-teal-400 focus:outline-none sm:col-span-6"
+                                >
+                                  <option value="">
+                                    {language === "bn"
+                                      ? "কাস্টম / প্রিসেট বেছে নিন..."
+                                      : "Custom / Pick preset..."}
+                                  </option>
+                                  {CAMERA_MOVE_GROUPS.map((grp) => (
+                                    <optgroup
+                                      key={grp.id}
+                                      label={language === "bn" ? grp.labelBn : grp.labelEn}
+                                    >
+                                      {CAMERA_MOVE_PRESETS.filter((cp) => cp.category === grp.id).map((cp) => (
+                                        <option key={cp.value} value={cp.value}>
+                                          {cp.value} — {cp.bn}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Row 2B: Character Motion / Acting / Pose (below Camera Move) */}
+                            <div className="mt-3">
+                              <label className="mb-1 block text-xs text-slate-400">
+                                {language === "bn"
+                                  ? "Character Motion / Acting (ক্যারেক্টার মোশন ও অ্যাক্টিং)"
+                                  : "Character Motion / Acting / Pose"}
+                              </label>
+                              <div className="grid gap-2 sm:grid-cols-12">
+                                <input
+                                  type="text"
+                                  list="ss-motion-list"
+                                  value={scene.characterMotion || ""}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, { characterMotion: e.target.value })
+                                  }
+                                  placeholder={
+                                    language === "bn"
+                                      ? "যেমন: Reclining on Couch / Walking / Fighting..."
+                                      : "e.g. Reclining on Couch, Walking, Fighting..."
+                                  }
+                                  className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-teal-500 focus:outline-none sm:col-span-6"
+                                />
+                                <select
+                                  value={
+                                    CHARACTER_MOTION_PRESETS.some((mp) => mp.value === (scene.characterMotion || ""))
+                                      ? (scene.characterMotion || "")
+                                      : ""
+                                  }
+                                  onChange={(e) => {
+                                    if (!e.target.value) return;
+                                    updateScene(scene.id, { characterMotion: e.target.value });
+                                  }}
+                                  className="w-full min-w-0 rounded-lg border border-emerald-500/40 bg-slate-900 px-2.5 py-2 text-xs font-semibold text-emerald-200 focus:border-emerald-400 focus:outline-none sm:col-span-6"
+                                >
+                                  <option value="">
+                                    {language === "bn"
+                                      ? "কাস্টম / মোশন প্রিসেট বেছে নিন..."
+                                      : "Custom / Pick character motion..."}
+                                  </option>
+                                  {CHARACTER_MOTION_GROUPS.map((grp) => (
+                                    <optgroup
+                                      key={grp.id}
+                                      label={language === "bn" ? grp.labelBn : grp.labelEn}
+                                    >
+                                      {CHARACTER_MOTION_PRESETS.filter((mp) => mp.category === grp.id).map((mp) => (
+                                        <option key={mp.value} value={mp.value}>
+                                          {mp.value} — {mp.bn}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Row 3: Full-width Visual Prompt TextArea (+ additive Visual Cue picker) */}
+                            <div className="mt-3">
+                              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                                <label className="text-xs text-slate-400">
+                                  {language === "bn"
+                                    ? "Visual Prompt (ইংরেজি ভিজ্যুয়াল বিবরণ)"
+                                    : "Visual Prompt (English Visual Description)"}
+                                </label>
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    const cue = e.target.value;
+                                    if (!cue) return;
+                                    const base = (scene.visualPrompt || "").trim();
+                                    if (base.toLowerCase().includes(cue.toLowerCase())) {
+                                      e.target.value = "";
+                                      return;
+                                    }
+                                    const sep = base && !base.endsWith(".") && !base.endsWith(",") ? ", " : base ? " " : "";
+                                    updateScene(scene.id, { visualPrompt: `${base}${sep}${cue}` });
+                                    e.target.value = "";
+                                  }}
+                                  className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10.5px] font-semibold text-amber-200 focus:border-amber-400 focus:outline-none"
+                                >
+                                  <option value="">
+                                    {language === "bn" ? "+ লাইটিং/মুড কিউ যোগ" : "+ Add Visual Cue"}
+                                  </option>
+                                  {VISUAL_CUE_PRESETS.map((vc) => (
+                                    <option key={vc.label} value={vc.cue}>
+                                      {vc.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <textarea
+                                rows={3}
+                                value={scene.visualPrompt}
+                                onChange={(e) =>
+                                  updateScene(scene.id, { visualPrompt: e.target.value })
+                                }
+                                placeholder="Describe framing, lighting, character action, mood, and environment in English..."
+                                className="w-full min-w-0 resize-y rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-relaxed text-slate-100 focus:border-teal-500 focus:outline-none"
+                              />
+                            </div>
+
+                            {/* Dialogues */}
+                            <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+                              <div className="flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                                  <MessageSquare className="h-3.5 w-3.5 text-teal-400" />
+                                  {language === "bn" ? "Dialogue Flow (সংলাপ)" : "Dialogue Flow"}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => addDialogue(scene.id)}
+                                  className="text-xs font-semibold text-teal-300 hover:text-teal-200"
+                                >
+                                  + Add Line
+                                </button>
+                              </div>
+                              {scene.dialogues.map((line) => (
+                                <div
+                                  key={line.id}
+                                  className="grid gap-2 rounded-xl border border-slate-800/80 bg-slate-950/80 p-2.5 sm:grid-cols-12"
+                                >
+                                  <input
+                                    type="text"
+                                    list="ss-speaker-list"
+                                    value={line.speaker}
+                                    onChange={(e) =>
+                                      updateDialogue(scene.id, line.id, "speaker", e.target.value)
+                                    }
+                                    className="w-full min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs font-semibold text-teal-200 sm:col-span-2"
+                                    placeholder="Speaker"
+                                    title={language === "bn" ? "চরিত্রের নাম (ড্রপডাউন বা ম্যানুয়াল)" : "Speaker name (dropdown or manual)"}
+                                  />
+                                  <input
+                                    type="text"
+                                    list="ss-emotion-list"
+                                    value={line.emotion}
+                                    onChange={(e) =>
+                                      updateDialogue(scene.id, line.id, "emotion", e.target.value)
+                                    }
+                                    className="w-full min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-300 sm:col-span-2"
+                                    placeholder="Tone / Emotion"
+                                    title={language === "bn" ? "কণ্ঠের ভাব / টোন (ড্রপডাউন বা ম্যানুয়াল)" : "Voice tone / emotion (dropdown or manual)"}
+                                  />
+                                  <select
+                                    value={line.language || defaultDialogueLang}
+                                    onChange={(e) =>
+                                      updateDialogue(scene.id, line.id, "language", e.target.value)
+                                    }
+                                    title="Dialogue Language"
+                                    className="w-full min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-1 py-1.5 text-[11px] font-semibold text-amber-300 sm:col-span-2"
+                                  >
+                                    <option value="bn">বাংলা</option>
+                                    <option value="hi">हिन्दी</option>
+                                    <option value="en">EN</option>
+                                    <option value="multi">Multi</option>
+                                  </select>
+                                  <input
+                                    type="text"
+                                    list="ss-motion-list"
+                                    value={line.action || ""}
+                                    onChange={(e) =>
+                                      updateDialogue(scene.id, line.id, "action", e.target.value)
+                                    }
+                                    className="w-full min-w-0 rounded-lg border border-emerald-500/30 bg-slate-900 px-2.5 py-1.5 text-xs text-emerald-200 sm:col-span-6"
+                                    placeholder={
+                                      language === "bn" ? "মোশন / অ্যাক্টিং..." : "Motion / Acting..."
+                                    }
+                                    title={
+                                      language === "bn"
+                                        ? "এই সংলাপের সময় ক্যারেক্টার কী করছে (ড্রপডাউন বা ম্যানুয়াল)"
+                                        : "Character motion / acting during this line (dropdown or manual)"
+                                    }
+                                  />
+                                  <input
+                                    type="text"
+                                    value={line.text}
+                                    onChange={(e) =>
+                                      updateDialogue(scene.id, line.id, "text", e.target.value)
+                                    }
+                                    className="w-full min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-11"
+                                    placeholder={
+                                      (line.language || defaultDialogueLang) === "bn"
+                                        ? "বাংলা সংলাপ লিখুন..."
+                                        : (line.language || defaultDialogueLang) === "hi"
+                                        ? "हिंदी संवाद लिखें..."
+                                        : "Dialogue line..."
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => void removeDialogue(scene.id, line.id)}
+                                    className="flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 sm:col-span-1"
+                                    title={language === "bn" ? "লাইন ডিলিট করুন" : "Remove line"}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
         </div>
 
         {/* RIGHT: Sticky Live Master Storyboard Preview (HTML / Raw MD Code) */}
@@ -1199,6 +2135,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           <div className="mt-2">
             {mdViewMode === "html" ? (
               <div
+                ref={storyboardPreviewRef}
                 className="storyboard-html-preview max-h-[calc(100vh-160px)] overflow-auto rounded-xl border border-slate-800 bg-slate-950/95 p-4 text-[13px] leading-relaxed"
                 dangerouslySetInnerHTML={{
                   __html: renderMarkdownToHtml(storyboardMd),

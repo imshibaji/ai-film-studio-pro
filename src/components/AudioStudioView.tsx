@@ -25,6 +25,7 @@ import { AUDIO_STYLE_PRESETS } from "../utils/studioPresets";
 import { getCatalogForProvider } from "../utils/modelCatalog";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import { scheduleDiskJsonWrite } from "../utils/diskSync";
+import { confirmOverwrite } from "../utils/contentGuard";
 import { sortProvidersFreeFirst } from "../utils/storage";
 
 interface AudioJob {
@@ -994,9 +995,18 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      setJobs((prev) => prev.filter((x) => x.id !== job.id))
-                    }
+                    onClick={async () => {
+                      const ok = await confirmOverwrite(true, {
+                        language,
+                        bnLabel: `অডিও ট্র্যাক "${job.title}"`,
+                        enLabel: `audio track "${job.title}"`,
+                        bnHint: "Cancel চাপলে এই অডিও ট্র্যাকটি মুছবে না।",
+                        enHint: "Click Cancel to keep this audio track.",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      setJobs((prev) => prev.filter((x) => x.id !== job.id));
+                    }}
                     className="text-slate-500 hover:text-rose-400"
                     title="Delete track"
                   >

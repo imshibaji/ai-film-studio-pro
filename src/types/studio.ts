@@ -88,6 +88,7 @@ export interface DialogueLine {
   id: string;
   speaker: string;
   emotion: string;
+  action?: string;
   language?: "en" | "bn" | "hi" | "multi";
   text: string;
 }
@@ -110,6 +111,7 @@ export interface StoryScene {
   location: string;
   visualPrompt: string;
   cameraMove: string;
+  characterMotion?: string;
   durationSec: number;
   dialogues: DialogueLine[];
 }
@@ -171,7 +173,8 @@ export interface CartoonScene {
   id: string;
   chapterNumber?: number;
   chapterTitle?: string;
-  imagePlacement?: "start" | "middle" | "end";
+  imagePlacement?: "start" | "middle" | "end" | "none";
+  audioCue?: string;
   shotLabel?: string;
   title: string;
   style: string;
@@ -286,6 +289,6 @@ export interface TauriCommandResult {
   output_path?: string | null;
 }
 
-export const APP_VERSION = "1.0.103";
+export const APP_VERSION = "1.0.132";
 export const APP_NAME = "AI Film Studio Pro";
 export const USD_TO_INR_RATE = 92.86;

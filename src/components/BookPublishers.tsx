@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
+  Globe,
   LayoutGrid,
   Plus,
   Trash2,
@@ -33,6 +34,7 @@ import {
   StoryScene,
 } from "../types/studio";
 import { buildAuthHeaders, generateWithLlm } from "../utils/llm";
+import { confirmOverwrite } from "../utils/contentGuard";
 import { scheduleDiskJsonWrite } from "../utils/diskSync";
 import {
   cleanSmallLlmPrompt,
@@ -74,6 +76,80 @@ const BUBBLE_POSITIONS = [
   { label: "Bottom", x: 50, y: 84 },
 ];
 
+const BOOK_LANGUAGE_OPTIONS: { code: string; label: string; llmName: string }[] = [
+  { code: "bn", label: "বাংলা (Bengali)", llmName: "Bengali (বাংলা)" },
+  { code: "hi", label: "हिन्दी (Hindi)", llmName: "Hindi (हिन्दी)" },
+  { code: "en", label: "English", llmName: "English" },
+  { code: "as", label: "অসমীয়া (Assamese)", llmName: "Assamese (অসমীয়া)" },
+  { code: "ta", label: "தமிழ் (Tamil)", llmName: "Tamil (தமிழ்)" },
+  { code: "te", label: "తెలుగు (Telugu)", llmName: "Telugu (తెలుగు)" },
+  { code: "mr", label: "मराठी (Marathi)", llmName: "Marathi (मराठी)" },
+  { code: "gu", label: "ગુજરાતી (Gujarati)", llmName: "Gujarati (ગુજરાતી)" },
+  { code: "kn", label: "ಕನ್ನಡ (Kannada)", llmName: "Kannada (ಕನ್ನಡ)" },
+  { code: "ml", label: "മലയാളം (Malayalam)", llmName: "Malayalam (മലയാളം)" },
+  { code: "pa", label: "ਪੰਜਾਬੀ (Punjabi)", llmName: "Punjabi (ਪੰਜਾਬੀ)" },
+  { code: "or", label: "ଓଡ଼ିଆ (Odia)", llmName: "Odia (ଓଡ଼ିଆ)" },
+  { code: "ur", label: "اردو (Urdu)", llmName: "Urdu (اردو)" },
+  { code: "es", label: "Español (Spanish)", llmName: "Spanish (Español)" },
+  { code: "fr", label: "Français (French)", llmName: "French (Français)" },
+  { code: "de", label: "Deutsch (German)", llmName: "German (Deutsch)" },
+  { code: "pt", label: "Português (Portuguese)", llmName: "Portuguese (Português)" },
+  { code: "it", label: "Italiano (Italian)", llmName: "Italian (Italiano)" },
+  { code: "ar", label: "العربية (Arabic)", llmName: "Arabic (العربية)" },
+  { code: "ja", label: "日本語 (Japanese)", llmName: "Japanese (日本語)" },
+  { code: "ko", label: "한국어 (Korean)", llmName: "Korean (한국어)" },
+  { code: "zh", label: "中文 (Chinese)", llmName: "Simplified Chinese (中文)" },
+  { code: "ru", label: "Русский (Russian)", llmName: "Russian (Русский)" },
+  { code: "tr", label: "Türkçe (Turkish)", llmName: "Turkish (Türkçe)" },
+  { code: "th", label: "ไทย (Thai)", llmName: "Thai (ไทย)" },
+  { code: "vi", label: "Tiếng Việt (Vietnamese)", llmName: "Vietnamese (Tiếng Việt)" },
+  { code: "id", label: "Bahasa Indonesia", llmName: "Indonesian (Bahasa Indonesia)" },
+  { code: "custom", label: "Other / Custom Language...", llmName: "English" },
+];
+
+
+const STORY_AUDIO_CUE_GROUPS: { labelEn: string; labelBn: string; options: { value: string; bn: string }[] }[] = [
+  {
+    labelEn: "Rain, Night & Ambience",
+    labelBn: "বৃষ্টি, রাত ও পরিবেশের শব্দ",
+    options: [
+      { value: "Soft monsoon rain on windowpane, distant thunder", bn: "জানালায় হালকা বর্ষার বৃষ্টি ও দূরের মেঘ" },
+      { value: "Quiet late-night room tone, soft clock ticking", bn: "নিঝুম রাতের ঘরের পরিবেশ ও ঘড়ির টিকটিক" },
+      { value: "Night breeze, faint crickets, distant city hum", bn: "রাতের হালকা বাতাস ও দূরের শহরের শব্দ" },
+      { value: "Morning birdsong, gentle wind through curtains", bn: "সকালের পাখির ডাক ও পর্দার নরম হাওয়া" },
+    ],
+  },
+  {
+    labelEn: "Romantic, Calm & Emotional BGM",
+    labelBn: "রোমান্টিক, শান্ত ও আবেগঘন মিউজিক",
+    options: [
+      { value: "Soft solo acoustic piano, warm nostalgic tone", bn: "নরম পিয়ানো ও আবেগঘন সুর" },
+      { value: "Gentle acoustic guitar melody, intimate mood", bn: "মৃদু অ্যাকোস্টিক গিটার ও ঘরোয়া মুড" },
+      { value: "Soulful Indian flute (bansuri) with subtle tanpura drone", bn: "বাঁশির করুণ/রোমান্টিক সুর ও তানপুরা" },
+      { value: "Warm cello and string swell, emotional climax", bn: "গভীর চেলো ও স্ট্রিংস — আবেগঘন মুহূর্ত" },
+    ],
+  },
+  {
+    labelEn: "Mystery, Drama & Suspense",
+    labelBn: "রহস্য, ড্রামা ও টানটান উত্তেজনা",
+    options: [
+      { value: "Low ambient synth drone, subtle heartbeat pulse", bn: "হালকা সাসপেন্স ড্রোন ও হার্টবিট" },
+      { value: "Sparse dark piano notes, echoing tension", bn: "অন্ধকার রহস্যময় পিয়ানো" },
+      { value: "Rising orchestral tension strings", bn: "উত্তেজনাপূর্ণ অর্কেস্ট্রা স্ট্রিংস" },
+    ],
+  },
+  {
+    labelEn: "City, Action & Foley SFX",
+    labelBn: "শহর, অ্যাকশন ও ফলি সাউন্ড",
+    options: [
+      { value: "Busy downtown street traffic, faint footsteps & chatter", bn: "ব্যস্ত রাস্তার গাড়ি ও মানুষের গুঞ্জন" },
+      { value: "Corporate office ambience, soft keyboard typing & AC hum", bn: "অফিসের পরিবেশ ও হালকা কিবোর্ড সাউন্ড" },
+      { value: "Echoing footsteps on wooden floor, slow door creak", bn: "কাঠের মেঝেতে পায়ের শব্দ ও দরজা খোলা" },
+      { value: "High-energy percussion & cinematic chase pulse", bn: "দ্রুত তালের অ্যাকশন ড্রামস ও থ্রিলার বিট" },
+    ],
+  },
+];
+
 export const BookPublishers: React.FC<BookPublishersProps> = ({
   cartoonScenes,
   onChangeCartoonScenes,
@@ -87,6 +163,45 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
   activeProjectPath,
 }) => {
   const bn = language === "bn";
+  const [bookLangCode, setBookLangCode] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("afas_book_lang_v1");
+      if (saved) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    const fallback = (audience.storyLanguage || language || "bn").toLowerCase();
+    return BOOK_LANGUAGE_OPTIONS.some((o) => o.code === fallback) ? fallback : "bn";
+  });
+  const [customBookLang, setCustomBookLang] = useState<string>(() => {
+    try {
+      return localStorage.getItem("afas_book_lang_custom_v1") || "";
+    } catch {
+      return "";
+    }
+  });
+  const selectedBookLangObj =
+    BOOK_LANGUAGE_OPTIONS.find((o) => o.code === bookLangCode) || BOOK_LANGUAGE_OPTIONS[0];
+  const resolvedBookLangName =
+    bookLangCode === "custom"
+      ? customBookLang.trim() || getStoryLanguageName(audience.storyLanguage || language)
+      : selectedBookLangObj.llmName;
+  const handleSelectBookLang = (code: string) => {
+    setBookLangCode(code);
+    try {
+      localStorage.setItem("afas_book_lang_v1", code);
+    } catch {
+      // ignore
+    }
+  };
+  const handleChangeCustomBookLang = (val: string) => {
+    setCustomBookLang(val);
+    try {
+      localStorage.setItem("afas_book_lang_custom_v1", val);
+    } catch {
+      // ignore
+    }
+  };
   const [mode, setMode] = useState<BookMode>("storybook");
 
   // Story Book pages (stored cleanly on top of cartoonScenes so diskSync & existing saves work seamlessly)
@@ -127,6 +242,23 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
 
   // Collapsible prompt drawers & UI status
   const [showPagePrompt, setShowPagePrompt] = useState(false);
+  const [storyBookFormat, setStoryBookFormat] = useState<"pdf" | "audio">(() => {
+    try {
+      const v = localStorage.getItem("afas_storybook_format_v1");
+      return v === "audio" ? "audio" : "pdf";
+    } catch {
+      return "pdf";
+    }
+  });
+  const [showAudioCue, setShowAudioCue] = useState(true);
+  const updateStoryBookFormat = (fmt: "pdf" | "audio") => {
+    setStoryBookFormat(fmt);
+    try {
+      localStorage.setItem("afas_storybook_format_v1", fmt);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [showPanelPrompt, setShowPanelPrompt] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -208,8 +340,18 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
     );
   };
 
-  const handleDeleteStoryPage = (id: string) => {
+  const handleDeleteStoryPage = async (id: string) => {
     if (cartoonScenes.length <= 1) return;
+    const target = cartoonScenes.find((p) => p.id === id);
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `স্টোরি বুক পাতা "${target?.title || id}"`,
+      enLabel: `Story Book page "${target?.title || id}"`,
+      bnHint: "না/বাতিল চাপলে এই পাতাটি ডিলিট হবে না।",
+      enHint: "Click Cancel to keep this page.",
+      danger: true,
+    });
+    if (!ok) return;
     onChangeCartoonScenes(cartoonScenes.filter((p) => p.id !== id));
   };
 
@@ -335,14 +477,24 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
       });
       return;
     }
+    if ((activePage.dialogue || "").trim().length > 25) {
+      const ok = await confirmOverwrite(true, {
+        language,
+        bnLabel: `পাতা "${activePage.title}"-এর বর্তমান গল্পের লেখা`,
+        enLabel: `current story text on "${activePage.title}"`,
+        bnHint: "Cancel চাপলে আপনার আগের লেখা অপরিবর্তিত থাকবে।",
+        enHint: "Click Cancel to keep your current page prose untouched.",
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     setStatusMsg(null);
     try {
       const sourceScene = scenes[activePageIdx] || scenes[0];
-      const targetLang = getStoryLanguageName(audience.storyLanguage || language);
+      const targetLang = resolvedBookLangName;
       const userPrompt = [
         buildProductionBibleContext(audience),
-        `LANGUAGE LOCK: Write ALL reader-facing storybook prose STRICTLY in ${targetLang}. Keep the hidden illustration prompt after ---IMAGE_PROMPT_EN--- in 100% pure ENGLISH.`,
+        `STRICT BOOK LANGUAGE LOCK: Write ALL reader-facing storybook prose (narration, action, dialogue, sensory details) STRICTLY in ${targetLang} using its native script. Even if the source notes contain English or mixed languages, translate and adapt everything naturally into ${targetLang}. Keep ONLY the hidden illustration prompt after ---IMAGE_PROMPT_EN--- in 100% pure ENGLISH.`,
         `Page Title: ${activePage.title}`,
         `Current Draft / Scene Notes: ${sourceScene ? `${sourceScene.location || ""} | ${sourceScene.visualPrompt} | ${sourceScene.dialogues?.map((d) => `${d.speaker}: ${d.text}`).join(" / ")}` : activePage.dialogue}`,
         `Write this page as rich flowing narrative prose in ${targetLang}, weaving background, props, mood, and action naturally.`,
@@ -411,8 +563,18 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
     );
   };
 
-  const handleDeletePanel = (id: string) => {
+  const handleDeletePanel = async (id: string) => {
     if (comicPanels.length <= 1) return;
+    const target = comicPanels.find((p) => p.id === id);
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `কমিক প্যানেল #${target?.panelNumber || ""} "${target?.title || ""}"`,
+      enLabel: `Comic Panel #${target?.panelNumber || ""} "${target?.title || ""}"`,
+      bnHint: "না/বাতিল চাপলে এই প্যানেলটি ডিলিট হবে না।",
+      enHint: "Click Cancel to keep this panel.",
+      danger: true,
+    });
+    if (!ok) return;
     onChangeComicPanels(
       comicPanels
         .filter((p) => p.id !== id)
@@ -457,8 +619,18 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
     });
   };
 
-  const handleDeleteBubble = (bubbleId: string) => {
+  const handleDeleteBubble = async (bubbleId: string) => {
     if (!activePanel) return;
+    const bub = activePanel.bubbles.find((b) => b.id === bubbleId);
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `বাবল "${(bub?.text || "").slice(0, 30)}"`,
+      enLabel: `speech bubble "${(bub?.text || "").slice(0, 30)}"`,
+      bnHint: "না/বাতিল চাপলে এই বাবলটি মুছবে না।",
+      enHint: "Click Cancel to keep this bubble.",
+      danger: true,
+    });
+    if (!ok) return;
     handleUpdatePanel(activePanel.id, {
       bubbles: activePanel.bubbles.filter((b) => b.id !== bubbleId),
     });
@@ -480,13 +652,13 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
     setStatusMsg(null);
     try {
       const sourceScene = scenes[activePanelIdx] || scenes[0];
-      const targetLang = getStoryLanguageName(audience.storyLanguage || language);
+      const targetLang = resolvedBookLangName;
       const userPrompt = [
         buildProductionBibleContext(audience),
-        `LANGUAGE LOCK: Write title, caption, speech bubble, and sfx STRICTLY in ${targetLang}. Write imagePromptEn in 100% pure ENGLISH ending with 'bold ink outlines, no text, no speech bubbles, clean composition'.`,
+        `STRICT BOOK LANGUAGE LOCK: Keep the existing Panel Title unchanged. Write caption, speech bubble, and sfx STRICTLY in ${targetLang} using its native script (even if source notes are in English or mixed languages). Write imagePromptEn in 100% pure ENGLISH ending with 'bold ink outlines, no text, no speech bubbles, clean composition'.`,
         `Panel #${activePanel.panelNumber}: ${activePanel.title}`,
         `Source Beat: ${sourceScene ? `${sourceScene.visualPrompt} | ${sourceScene.dialogues?.map((d) => d.text).join(" / ")}` : activePanel.characterAction}`,
-        `Return ONLY JSON: { "title", "caption", "speech", "sfx", "imagePromptEn" }`,
+        `Return ONLY JSON: { "caption", "speech", "sfx", "imagePromptEn" }`,
       ].join("\n");
 
       const res = await generateWithLlm(llm, COMIC_PANEL_SYSTEM_GUIDELINE, userPrompt);
@@ -505,7 +677,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
         bubbles.push({ id: `bub-x-${Date.now()}`, style: "shout", text: String(parsed.sfx), x: 24, y: 34 });
       }
       handleUpdatePanel(activePanel.id, {
-        title: parsed.title ? String(parsed.title) : activePanel.title,
+        // Keep panel title untouched when auto-generating with LLM
         scenePrompt: cleanSmallLlmPrompt(String(parsed.imagePromptEn || activePanel.scenePrompt)),
         bubbles: bubbles.length > 0 ? bubbles : activePanel.bubbles,
       });
@@ -599,6 +771,40 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-500/40 bg-slate-950 px-2.5 py-1"
+            title={
+              bn
+                ? "বই ও কমিক লেখার ভাষা নির্বাচন করুন (ইমেজ প্রম্পট ইংরেজিতেই থাকবে)"
+                : "Select target book/comic language (illustration prompts stay English)"
+            }
+          >
+            <Globe className="h-3.5 w-3.5 shrink-0 text-teal-400" />
+            <span className="hidden text-[10.5px] font-semibold uppercase tracking-wide text-slate-400 sm:inline">
+              {bn ? "বইয়ের ভাষা:" : "Book Lang:"}
+            </span>
+            <select
+              value={bookLangCode}
+              onChange={(e) => handleSelectBookLang(e.target.value)}
+              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-teal-200 focus:border-teal-400 focus:outline-none"
+            >
+              {BOOK_LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {bookLangCode === "custom" && (
+              <input
+                type="text"
+                value={customBookLang}
+                onChange={(e) => handleChangeCustomBookLang(e.target.value)}
+                placeholder={bn ? "ভাষার নাম লিখুন..." : "Type language..."}
+                className="w-32 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400 focus:outline-none"
+              />
+            )}
+          </div>
+
           <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-1">
             <button
               type="button"
@@ -672,6 +878,31 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                 {bn ? "পাতা" : "Add"}
               </button>
             </div>
+            {/* Story Format Toggle: PDF Story Book vs Audio Story Book */}
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-[10.5px] font-semibold">
+              <button
+                type="button"
+                onClick={() => updateStoryBookFormat("pdf")}
+                className={`rounded-md py-1 transition ${
+                  storyBookFormat === "pdf"
+                    ? "bg-teal-500 text-slate-950"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {bn ? "PDF বুক" : "PDF Book"}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateStoryBookFormat("audio")}
+                className={`rounded-md py-1 transition ${
+                  storyBookFormat === "audio"
+                    ? "bg-amber-500 text-slate-950"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {bn ? "অডিও স্টোরি" : "Audio Story"}
+              </button>
+            </div>
             <div className="grid grid-cols-1 gap-1.5">
               <button
                 type="button"
@@ -711,7 +942,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                       className="h-3.5 w-3.5 shrink-0 text-slate-500 hover:text-rose-400"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeleteStoryPage(pg.id);
+                        void handleDeleteStoryPage(pg.id);
                       }}
                     />
                   )}
@@ -728,20 +959,29 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                   <span className="text-xs font-bold text-teal-300">
                     {bn ? `পাতা ${activePageIdx + 1} এডিটর` : `Page ${activePageIdx + 1} Editor`}
                   </span>
-                  <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px]">
+                  <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px]">
                     <span className="text-slate-400">{bn ? "ছবি:" : "Img:"}</span>
-                    {(["start", "middle", "end"] as const).map((pos) => (
+                    {(["start", "middle", "end", "none"] as const).map((pos) => (
                       <button
                         key={pos}
                         type="button"
-                        onClick={() => updateStoryPage(activePage.id, { imagePlacement: pos })}
+                        onClick={() => handleUpdateStoryPage(activePage.id, { imagePlacement: pos })}
                         className={`rounded px-1.5 py-0.5 font-semibold capitalize ${
                           (activePage.imagePlacement || "start") === pos
-                            ? "bg-teal-500/25 text-teal-200"
+                            ? pos === "none"
+                              ? "bg-amber-500/25 text-amber-200"
+                              : "bg-teal-500/25 text-teal-200"
                             : "text-slate-400 hover:text-slate-200"
                         }`}
+                        title={
+                          pos === "none"
+                            ? bn ? "ছবি বাদ দিন (অপশনাল)" : "Hide / omit image (optional)"
+                            : undefined
+                        }
                       >
-                        {bn ? (pos === "start" ? "শুরু" : pos === "middle" ? "মাঝে" : "শেষ") : pos}
+                        {bn
+                          ? pos === "start" ? "শুরু" : pos === "middle" ? "মাঝে" : pos === "end" ? "শেষ" : "বাদ"
+                          : pos === "none" ? "Off" : pos}
                       </button>
                     ))}
                   </div>
@@ -826,6 +1066,84 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                   )}
                 </div>
 
+
+                {/* Optional Background Audio / Soundtrack Suggestion (NOT printed in final book PDF) */}
+                <div className="rounded-lg border border-amber-500/25 bg-slate-950/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowAudioCue((v) => !v)}
+                    className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-semibold text-amber-200"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                      {bn
+                        ? "অডিও / ব্যাকগ্রাউন্ড সাউন্ড সাজেশন (অপশনাল — বইতে প্রিন্ট হবে না)"
+                        : "Audio / BGM Suggestion (Optional — Not Printed)"}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {showAudioCue ? "▲" : "▼"}
+                    </span>
+                  </button>
+                  {showAudioCue && (
+                    <div className="space-y-2 border-t border-amber-500/20 p-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={activePage.audioCue || ""}
+                          onChange={(e) =>
+                            handleUpdateStoryPage(activePage.id, { audioCue: e.target.value })
+                          }
+                          placeholder={
+                            bn
+                              ? "যেমন: Soft rain on window, gentle acoustic piano..."
+                              : "e.g. Soft rain on window, gentle acoustic piano..."
+                          }
+                          className="w-full min-w-0 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-amber-100 focus:border-amber-400 focus:outline-none"
+                        />
+                        {activePage.audioCue && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateStoryPage(activePage.id, { audioCue: "" })}
+                            className="shrink-0 rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
+                            title={bn ? "বাদ দিন" : "Clear suggestion"}
+                          >
+                            {bn ? "বাদ" : "Clear"}
+                          </button>
+                        )}
+                      </div>
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          handleUpdateStoryPage(activePage.id, { audioCue: e.target.value });
+                          e.target.value = "";
+                        }}
+                        className="w-full rounded border border-amber-500/30 bg-slate-900 px-2 py-1 text-[10.5px] font-medium text-amber-200 focus:border-amber-400 focus:outline-none"
+                      >
+                        <option value="">
+                          {bn
+                            ? "ব্যাকগ্রাউন্ড সাউন্ড / BGM সাজেশন বেছে নিন..."
+                            : "Pick background audio / BGM suggestion..."}
+                        </option>
+                        {STORY_AUDIO_CUE_GROUPS.map((grp) => (
+                          <optgroup key={grp.labelEn} label={bn ? grp.labelBn : grp.labelEn}>
+                            {grp.options.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {bn ? `${opt.bn} — ${opt.value}` : opt.value}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                      <p className="text-[10px] text-slate-400">
+                        {bn
+                          ? "এই নোটটি শুধু অডিও স্টোরি বুক তৈরির সময় রেফারেন্স হিসেবে থাকবে — PDF বইয়ের মূল লেখায় ছাপা হবে না।"
+                          : "Kept as an optional studio cue for Audio Story Book production — never printed inside the PDF book body."}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
                 {/* External Media Attachments (Image & Audio Story Narration) */}
                 <div className="flex flex-wrap gap-2">
                   <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-teal-500/50">
@@ -875,22 +1193,33 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                     </span>
                   </div>
 
-                  <div className="overflow-hidden rounded-xl border border-amber-900/20 bg-stone-900/10">
-                    {pageImages[activePage.id] || findFallbackImage(activePageIdx) ? (
-                      <img
-                        src={pageImages[activePage.id] || findFallbackImage(activePageIdx)}
-                        alt={activePage.title}
-                        className="h-48 w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-44 flex-col items-center justify-center gap-1 bg-gradient-to-br from-amber-100 to-stone-200 text-stone-500">
-                        <ImageIcon className="h-6 w-6 opacity-50" />
-                        <span className="text-[11px]">
-                          {bn ? "ইলাস্ট্রেশন ফ্রেম" : "Illustration Frame"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                  {storyBookFormat === "audio" && (
+                    <div className="no-print flex items-center justify-between rounded-lg border border-amber-900/20 bg-amber-100/70 px-3 py-1.5 text-[10.5px] font-semibold text-amber-950">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Volume2 className="h-3.5 w-3.5" />
+                        {bn ? "অডিও স্টোরি বুক মোড (ছবি ছাড়া ন্যারেশন)" : "Audio Story Book Mode (Narration Focus — No Image)"}
+                      </span>
+                    </div>
+                  )}
+
+                  {storyBookFormat === "pdf" && (activePage.imagePlacement || "start") !== "none" && (
+                    <div className="overflow-hidden rounded-xl border border-amber-900/20 bg-stone-900/10">
+                      {pageImages[activePage.id] || findFallbackImage(activePageIdx) ? (
+                        <img
+                          src={pageImages[activePage.id] || findFallbackImage(activePageIdx)}
+                          alt={activePage.title}
+                          className="h-48 w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-44 flex-col items-center justify-center gap-1 bg-gradient-to-br from-amber-100 to-stone-200 text-stone-500">
+                          <ImageIcon className="h-6 w-6 opacity-50" />
+                          <span className="text-[11px]">
+                            {bn ? "ইলাস্ট্রেশন ফ্রেম (অপশনাল)" : "Illustration Frame (Optional)"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <h2 className="font-serif text-xl font-bold text-stone-900">
                     {activePage.title}
@@ -1028,7 +1357,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                       className="h-3.5 w-3.5 shrink-0 text-slate-500 hover:text-rose-400"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeletePanel(pnl.id);
+                        void handleDeletePanel(pnl.id);
                       }}
                     />
                   )}
@@ -1121,7 +1450,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
                           </span>
                           <Trash2
                             className="h-3.5 w-3.5 cursor-pointer text-slate-500 hover:text-rose-400"
-                            onClick={() => handleDeleteBubble(b.id)}
+                            onClick={() => void handleDeleteBubble(b.id)}
                           />
                         </div>
                         <input

@@ -49,6 +49,7 @@ import {
   TRANSLATE_TO_ENGLISH_SYSTEM_PROMPT,
   buildProductionBibleContext,
 } from "../utils/promptGuidelines";
+import { confirmOverwrite } from "../utils/contentGuard";
 
 export interface ImageGenStudioProps {
   assets: AdAsset[];
@@ -141,21 +142,41 @@ function imageSubFolderFor(cat: ImageAssetCategory): string {
 
 function parseCharacters(audience: AudienceProfile, scenes: StoryScene[]): string[] {
   const set = new Set<string>();
-  (audience.characterCards || []).forEach((c) => {
-    if (c.name && c.name.trim()) set.add(c.name.trim());
-  });
+  // Priority 1: Use clean Production Bible Character Cards strictly (no comma-splitting pollution!)
+  const bibleChars = (audience.characterCards || [])
+    .map((c) => (c.name || "").trim())
+    .filter(Boolean);
+
+  if (bibleChars.length > 0) {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const name of bibleChars) {
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(name);
+      }
+    }
+    return out;
+  }
+
+  // Fallback (only when no Character Cards exist): extract clean names before '(' or '—'
   const raw = audience.charactersSummary || "";
   raw
-    .split(/[,\n;|]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .forEach((c) => set.add(c));
+    .split(/[\n;|]+|,(?![^()]*\))/)
+    .map((s) => s.split(/[—–(]/)[0].trim())
+    .filter((s) => s.length > 0 && s.length <= 40)
+    .forEach((c) => {
+      if (!Array.from(set).some((x) => x.toLowerCase() === c.toLowerCase())) {
+        set.add(c);
+      }
+    });
   scenes.forEach((sc) =>
     sc.dialogues.forEach((d) => {
       const sp = (d.speaker || "").trim();
       if (sp && sp.toLowerCase() !== "supporting" && sp.toLowerCase() !== "narrator") {
-        const exists = Array.from(set).some((item) =>
-          item.toLowerCase().startsWith(sp.toLowerCase())
+        const exists = Array.from(set).some(
+          (item) => item.toLowerCase() === sp.toLowerCase() || item.toLowerCase().startsWith(sp.toLowerCase())
         );
         if (!exists) set.add(sp);
       }
@@ -165,14 +186,35 @@ function parseCharacters(audience: AudienceProfile, scenes: StoryScene[]): strin
 }
 
 function parseLocations(audience: AudienceProfile, scenes: StoryScene[]): string[] {
+  // Priority 1: Use clean Production Bible Environment Cards strictly
+  const bibleEnvs = (audience.environmentCards || [])
+    .map((e) => (e.name || "").trim())
+    .filter(Boolean);
+
+  if (bibleEnvs.length > 0) {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const name of bibleEnvs) {
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(name);
+      }
+    }
+    return out;
+  }
+
+  // Fallback when no Environment Cards exist
   const set = new Set<string>();
-  (audience.environmentCards || []).forEach((e) => {
-    if (e.name && e.name.trim()) set.add(e.name.trim());
-  });
-  if (audience.environment?.trim()) set.add(audience.environment.trim());
-  scenes.forEach((sc) => {
-    if (sc.location?.trim()) set.add(sc.location.trim());
-  });
+  const addClean = (val?: string) => {
+    const clean = (val || "").trim();
+    if (!clean) return;
+    if (!Array.from(set).some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      set.add(clean);
+    }
+  };
+  addClean(audience.environment);
+  scenes.forEach((sc) => addClean(sc.location));
   return Array.from(set);
 }
 
@@ -360,16 +402,53 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   // Auto-fill contextual prompt whenever entity/category changes (user can edit freely)
   useEffect(() => {
     if (assetCategory === "character_sheet" && selectedCharacter) {
+      const card = (audience.characterCards || []).find(
+        (c) => (c.name || "").trim().toLowerCase() === selectedCharacter.trim().toLowerCase()
+      );
+      const sheetDetails = card
+        ? [
+            card.ageBuild && `Age/Build: ${card.ageBuild}`,
+            card.wardrobe && `Wardrobe/Appearance: ${card.wardrobe}`,
+            card.personality && `Expression/Personality: ${card.personality}`,
+            card.visualSignature && `Visual Signature: ${card.visualSignature}`,
+          ]
+            .filter(Boolean)
+            .join(". ")
+        : "";
       setCustomPrompt(
-        `Character Design Turnaround Sheet for "${selectedCharacter}" from "${audience.productName || "the film"}" (${audience.filmGenre || "Cinematic Drama"}). Full-body front view, side profile, 3/4 view, and 3 facial expressions on clean neutral studio background. Consistent face structure, hairstyle, age, wardrobe silhouette, and fabric textures.`
+        `Character Design Turnaround Sheet for "${selectedCharacter}" from "${audience.productName || "the film"}" (${audience.filmGenre || "Cinematic Drama"}).${sheetDetails ? ` ${sheetDetails}.` : ""} Full-body front view, side profile, 3/4 view, and 3 facial expressions on clean neutral studio background. Consistent face structure, hairstyle, age, wardrobe silhouette, and fabric textures.`
       );
     } else if (assetCategory === "background" && selectedLocation) {
+      const envCard = (audience.environmentCards || []).find(
+        (e) => (e.name || "").trim().toLowerCase() === selectedLocation.trim().toLowerCase()
+      );
+      const envDetails = envCard
+        ? [
+            envCard.timeOfDay && `Time of Day: ${envCard.timeOfDay}`,
+            envCard.weatherMood && `Weather/Mood: ${envCard.weatherMood}`,
+            envCard.lightingDetails && `Lighting: ${envCard.lightingDetails}`,
+          ]
+            .filter(Boolean)
+            .join(". ")
+        : "";
       setCustomPrompt(
-        `Empty establishing environment / set plate of "${selectedLocation}". No characters in frame. Rich architectural and atmospheric storytelling details, depth layers (foreground, midground, background), ready for compositing and video generation.`
+        `Empty establishing environment / set plate of "${selectedLocation}".${envDetails ? ` ${envDetails}.` : ""} No characters in frame. Rich architectural and atmospheric storytelling details, depth layers (foreground, midground, background), ready for compositing and video generation.`
       );
     } else if (assetCategory === "prop" && selectedProp) {
+      const propCard = (audience.propCards || []).find(
+        (p) => (p.name || "").trim().toLowerCase() === selectedProp.trim().toLowerCase()
+      );
+      const propDetails = propCard
+        ? [
+            propCard.materialColor && `Material/Color: ${propCard.materialColor}`,
+            propCard.conditionEra && `Condition/Era: ${propCard.conditionEra}`,
+            propCard.usedBy && `Used by: ${propCard.usedBy}`,
+          ]
+            .filter(Boolean)
+            .join(". ")
+        : "";
       setCustomPrompt(
-        `Hero Prop Design Sheet for "${selectedProp}" from "${audience.productName || "the film"}". Multi-angle product/object view (front, angled, close-up detail texture) on clean neutral surface. Physically accurate materials, wear & patina matching story era.`
+        `Hero Prop Design Sheet for "${selectedProp}" from "${audience.productName || "the film"}".${propDetails ? ` ${propDetails}.` : ""} Multi-angle product/object view (front, angled, close-up detail texture) on clean neutral surface. Physically accurate materials, wear & patina matching story era.`
       );
     } else if (assetCategory === "keyframe" && activeShot) {
       const castNote =
@@ -392,6 +471,9 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     audience.filmGenre,
     audience.storyOverview,
     characters,
+    audience.characterCards,
+    audience.environmentCards,
+    audience.propCards,
   ]);
 
   const assembledPrompt = useMemo(() => {
@@ -507,7 +589,19 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         `${buildProductionBibleContext(audience)}\nStyle: ${stylePreset} | Lighting: ${lighting} | Camera: ${camera}\nTask: ${roleAsk}`
       );
       const ms = stopTimer(t0);
-      setCustomPrompt(cleanSmallLlmPrompt(res.text));
+      const nextPrompt = cleanSmallLlmPrompt(res.text);
+      const shouldApply =
+        customPrompt.trim().length <= 25 ||
+        (await confirmOverwrite(true, {
+          language,
+          bnLabel: "Image Generation-এ আপনার বর্তমান প্রম্পট",
+          enLabel: "current Image Generation prompt",
+          bnHint: "Cancel চাপলে আপনার আগের প্রম্পট অপরিবর্তিত থাকবে।",
+          enHint: "Click Cancel to keep your current prompt untouched.",
+        }));
+      if (shouldApply) {
+        setCustomPrompt(nextPrompt);
+      }
       setApiState("success");
       setApiMessage(
         bn

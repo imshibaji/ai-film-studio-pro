@@ -44,6 +44,7 @@ import {
   TrackId,
 } from "../types/studio";
 import { t } from "../utils/i18n";
+import { confirmOverwrite } from "../utils/contentGuard";
 import { generateAssembleFilmScript } from "../utils/ffmpeg";
 import { extractLastFrame, runFfmpegScript } from "../utils/tauri";
 import { SrtSubtitlePanel } from "./SrtSubtitlePanel";
@@ -192,6 +193,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
   const [pxPerSec, setPxPerSec] = useState<number>(48);
   const [editorTab, setEditorTab] = useState<"multitrack" | "srt" | "final">("multitrack");
   const [activeSceneFilter, setActiveSceneFilter] = useState<string>("ALL");
+  const [showShotsGrid, setShowShotsGrid] = useState<boolean>(false);
   const [subtitleBurnMode, setSubtitleBurnMode] = useState<"soft" | "hard" | "none">("hard");
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [transitionType, setTransitionType] = useState<"none" | "fade" | "fadeblack" | "fadewhite" | "slideleft" | "zoomin">("fade");
@@ -523,7 +525,17 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
     setImportedMedia((prev) => [...newAssets, ...prev]);
   };
 
-  const removeMediaAsset = (id: string) => {
+  const removeMediaAsset = async (id: string) => {
+    const target = importedMedia.find((item) => item.id === id);
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `মিডিয়া ফাইল "${target?.name || id}"`,
+      enLabel: `media asset "${target?.name || id}"`,
+      bnHint: "না/বাতিল চাপলে এই মিডিয়াটি মুছবে না।",
+      enHint: "Click Cancel to keep this media asset.",
+      danger: true,
+    });
+    if (!ok) return;
     setImportedMedia((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -696,27 +708,13 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
     setSelectedClipId(next[0]?.id || null);
   };
 
-  // Real NLE Keyboard Shortcuts: Delete/Backspace, S/C (Split), Space (Play/Pause), Cmd/Ctrl+Z (Undo), Cmd/Ctrl+Y (Redo)
+  // Real NLE Keyboard Shortcuts: Delete/Backspace, S/C (Split), Space (Play/Pause)
+  // Note: Ctrl/Cmd+Z (Undo) and Ctrl/Cmd+Y (Redo) are handled globally in App.tsx to prevent double-undo.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        handleRedo();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
@@ -1066,40 +1064,86 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
           </button>
         </div>
 
-        {/* Shot / Scene quick check strip (shown in Multi-Track Editor) */}
+        {/* Compact Shot / Scene Navigator (single sleek row, expandable scrollable grid) */}
         {editorTab === "multitrack" && scenes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveSceneFilter("ALL")}
-              className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold ${
-                activeSceneFilter === "ALL"
-                  ? "border-teal-500 bg-teal-500/20 text-teal-200"
-                  : "border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              All ({scenes.length})
-            </button>
-            {scenes.map((sc) => (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                key={sc.id}
                 type="button"
-                onClick={() => {
-                  setActiveSceneFilter(sc.id);
-                  const idx = scenes.findIndex((s) => s.id === sc.id);
-                  const jumpSec = scenes.slice(0, idx).reduce((acc, s) => acc + (s.durationSec || 5), 0);
-                  setPlayheadSec(Math.min(totalTimelineSec, jumpSec));
-                }}
-                className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold ${
-                  activeSceneFilter === sc.id
+                onClick={() => setActiveSceneFilter("ALL")}
+                className={`rounded-md border px-2.5 py-1 font-mono text-[10.5px] font-semibold transition ${
+                  activeSceneFilter === "ALL"
                     ? "border-teal-500 bg-teal-500/20 text-teal-200"
                     : "border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200"
                 }`}
-                title={sc.title}
               >
-                Sh{sc.shotNumber || sc.sceneNumber}·Sc{sc.sceneNumber}
+                {language === "bn" ? `সব (${scenes.length})` : `All (${scenes.length})`}
               </button>
-            ))}
+
+              <select
+                value={activeSceneFilter === "ALL" ? "" : activeSceneFilter}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  if (!id) {
+                    setActiveSceneFilter("ALL");
+                    return;
+                  }
+                  setActiveSceneFilter(id);
+                  const idx = scenes.findIndex((s) => s.id === id);
+                  if (idx >= 0) {
+                    const jumpSec = scenes.slice(0, idx).reduce((acc, s) => acc + (s.durationSec || 5), 0);
+                    setPlayheadSec(Math.min(totalTimelineSec, jumpSec));
+                  }
+                }}
+                className="min-w-[200px] max-w-sm flex-1 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-200 focus:border-teal-400 focus:outline-none"
+              >
+                <option value="">
+                  {language === "bn"
+                    ? `শটে জাম্প করুন (${scenes.length}টি শট)...`
+                    : `Jump to shot (${scenes.length} total)...`}
+                </option>
+                {scenes.map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    Sc{sc.shotNumber || sc.sceneNumber} · Sh{sc.sceneNumber} — {sc.title} ({sc.durationSec}s)
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setShowShotsGrid((v) => !v)}
+                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] font-semibold text-slate-300 transition hover:border-teal-500/50 hover:text-teal-200"
+              >
+                {showShotsGrid
+                  ? language === "bn" ? "গ্রিড লুকান ▲" : "Hide Grid ▲"
+                  : language === "bn" ? "সব শট গ্রিড ▼" : "Shots Grid ▼"}
+              </button>
+            </div>
+
+            {showShotsGrid && (
+              <div className="flex max-h-24 flex-wrap items-center gap-1 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+                {scenes.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSceneFilter(sc.id);
+                      const idx = scenes.findIndex((s) => s.id === sc.id);
+                      const jumpSec = scenes.slice(0, idx).reduce((acc, s) => acc + (s.durationSec || 5), 0);
+                      setPlayheadSec(Math.min(totalTimelineSec, jumpSec));
+                    }}
+                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      activeSceneFilter === sc.id
+                        ? "border-teal-500 bg-teal-500/20 text-teal-200"
+                        : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+                    }`}
+                    title={sc.title}
+                  >
+                    Sc{sc.shotNumber || sc.sceneNumber}·Sh{sc.sceneNumber}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1343,7 +1387,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
                     {!asset.id.startsWith("ad-asset-") && (
                       <button
                         type="button"
-                        onClick={() => removeMediaAsset(asset.id)}
+                        onClick={() => void removeMediaAsset(asset.id)}
                         className="rounded-md p-1 text-slate-600 hover:text-rose-400"
                         title="Remove from library"
                       >

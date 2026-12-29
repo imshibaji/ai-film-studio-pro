@@ -20,6 +20,11 @@ import {
   Loader2,
   AlertCircle,
   Clock,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  Trash2,
+  Pencil,
 } from "lucide-react";
 import {
   ApiProviderConfig,
@@ -30,6 +35,7 @@ import {
   StudioTab,
 } from "../types/studio";
 import { t } from "../utils/i18n";
+import { confirmOverwrite } from "../utils/contentGuard";
 import { sortProvidersFreeFirst } from "../utils/storage";
 import { extractJsonObject, extractSceneObjectsFromText, generateWithLlm } from "../utils/llm";
 
@@ -38,6 +44,7 @@ interface AudienceFlowViewProps {
   providers?: ApiProviderConfig[];
   shotDivisions?: ShotDivision[];
   onChangeShotDivisions?: (shots: ShotDivision[]) => void;
+  onRemapSceneShots?: (mapOldToNew: Record<number, number | null>) => void;
   onChange: (updated: AudienceProfile) => void;
   onNavigate: (tab: StudioTab) => void;
   onGenerateStoryIdea?: () => void;
@@ -234,11 +241,44 @@ function buildBasicStoryline(profile: AudienceProfile, bn: boolean): string {
     .join("\n");
 }
 
+
+type CameraMixCategory = "opening" | "dialogue" | "action" | "ending";
+
+const CAMERA_MIX_GROUPS: { id: CameraMixCategory; labelEn: string; labelBn: string }[] = [
+  { id: "opening", labelEn: "Opening, World & Exterior", labelBn: "শুরু, শহর ও বিল্ডিং শট" },
+  { id: "dialogue", labelEn: "Dialogue & Drama", labelBn: "কথোপকথন ও আবেগঘন দৃশ্য" },
+  { id: "action", labelEn: "Action, Chase & Thriller", labelBn: "অ্যাকশন, ধাওয়া ও থ্রিলার" },
+  { id: "ending", labelEn: "Intimate, Calm & Ending", labelBn: "শান্ত, রোমান্টিক ও সমাপ্তি" },
+];
+
+const CAMERA_MIX_PRESETS: { value: string; bn: string; category: CameraMixCategory }[] = [
+  { value: "Aerial Drone Flyover → City Skyline Reveal → Building Facade Tilt-Up", bn: "শহর ও বিল্ডিং দিয়ে শুরু", category: "opening" },
+  { value: "Wide Establishing → Slow Pan → Character Close-Up", bn: "পুরো পরিবেশ থেকে চরিত্রে ফোকাস", category: "opening" },
+  { value: "Exterior-to-Interior Push-In → Medium Action → Face Reaction", bn: "বাইরে থেকে ঘরে ঢোকা", category: "opening" },
+  { value: "Window-to-Exterior Pull-Back → Bird's-Eye Top-Down → Slow Fade", bn: "ঘর থেকে বাইরে পুরো শহর", category: "opening" },
+
+  { value: "Medium Two-Shot → Over-the-Shoulder → Face Reaction", bn: "দুজন চরিত্রের কথোপকথন", category: "dialogue" },
+  { value: "Slow Dolly Push-In → Extreme Close-Up → Detail Insert", bn: "গভীর আবেগ ও টানটান মুহূর্ত", category: "dialogue" },
+  { value: "Rack Focus → Over-the-Shoulder → Slow Pull-Back", bn: "ফোকাস বদলিয়ে নাটকীয় সংলাপ", category: "dialogue" },
+  { value: "Low-Angle Reveal → Reaction Pan → Wide Resolution", bn: "রহস্য প্রকাশ ও বড় দৃশ্য", category: "dialogue" },
+
+  { value: "Tracking Follow → Detail Insert → Tight Close-Up", bn: "গতিশীল ফলো ও সূক্ষ্ম অ্যাকশন", category: "action" },
+  { value: "Car Chase Low-Angle Track → Action Whip Pan → Crash Zoom", bn: "গাড়ি ধাওয়া ও দ্রুত অ্যাকশন", category: "action" },
+  { value: "Handheld Chaos → Dutch Angle → Hero Slow-Motion Walk", bn: "লড়াই ও উত্তেজনাপূর্ণ মুহূর্ত", category: "action" },
+  { value: "Crane Sweep Descent → Steadicam Long Follow → 360° Dynamic Orbit", bn: "বড় হলিউড অ্যাকশন সিকোয়েন্স", category: "action" },
+
+  { value: "Soft Wide Frame → Handheld Intimate → Close-Up Reaction", bn: "ঘরোয়া ও আবেগঘন দৃশ্য", category: "ending" },
+  { value: "Slow Pan Left to Right → Medium Two-Shot → Warm Close-Up", bn: "শান্ত ও রোমান্টিক প্রবাহ", category: "ending" },
+  { value: "Silhouette Backlit Wide → Slow Dolly Pull-Back → Aerial Rise", bn: "নাটকীয় শেষ দৃশ্য", category: "ending" },
+  { value: "Detail Insert → Slow Dolly Push-In → High-Angle Wide Exit", bn: "প্রপস থেকে বিদায়ী দৃশ্য", category: "ending" },
+];
+
 export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
   profile,
   providers = [],
   shotDivisions: savedShots = [],
   onChangeShotDivisions,
+  onRemapSceneShots,
   onChange,
   onNavigate,
   onGenerateStoryIdea,
@@ -271,6 +311,136 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
   const [aiStoryline, setAiStoryline] = useState<string>("");
   const [buildingPlan, setBuildingPlan] = useState(false);
   const [customSceneCount, setCustomSceneCount] = useState<string>("");
+  const [editingDivIndex, setEditingDivIndex] = useState<number | null>(null);
+  const [activeDivIndex, setActiveDivIndex] = useState<number | null>(null);
+
+  const formatMmSs = (sec: number): string => {
+    const safe = Math.max(0, Math.round(sec));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  const recalcShotDivisions = (list: ShotDivision[]): ShotDivision[] => {
+    let cursor = 0;
+    return list.map((item, idx) => {
+      const dur = Math.max(2, Math.round(Number(item.durationSec) || 10));
+      const start = cursor;
+      const end = cursor + dur;
+      cursor = end;
+      return {
+        ...item,
+        shotNumber: idx + 1,
+        durationSec: dur,
+        timecode: `${formatMmSs(start)}-${formatMmSs(end)}`,
+        suggestedScenes: Math.max(1, Math.round(Number(item.suggestedScenes) || 2)),
+      };
+    });
+  };
+
+  const handleUpdateDivision = (idx: number, patch: Partial<ShotDivision>) => {
+    const next = shotDivisions.map((d, i) => (i === idx ? { ...d, ...patch } : d));
+    setShotDivisions(recalcShotDivisions(next));
+  };
+
+  const handleReorderDivision = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= shotDivisions.length ||
+      toIdx >= shotDivisions.length
+    ) {
+      return;
+    }
+    const next = [...shotDivisions];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    const recalced = recalcShotDivisions(next);
+
+    // Remap every existing Story Studio shot to follow its true parent Scene!
+    const remap: Record<number, number | null> = {};
+    next.forEach((origItem, newIdx) => {
+      remap[origItem.shotNumber] = recalced[newIdx].shotNumber;
+    });
+
+    setShotDivisions(recalced);
+    if (onRemapSceneShots) onRemapSceneShots(remap);
+    setActiveDivIndex(toIdx);
+    if (editingDivIndex === fromIdx) setEditingDivIndex(toIdx);
+    else if (editingDivIndex !== null) {
+      if (fromIdx < editingDivIndex && toIdx >= editingDivIndex) setEditingDivIndex(editingDivIndex - 1);
+      else if (fromIdx > editingDivIndex && toIdx <= editingDivIndex) setEditingDivIndex(editingDivIndex + 1);
+    }
+  };
+
+  const handleMoveDivision = (idx: number, delta: -1 | 1) => {
+    handleReorderDivision(idx, idx + delta);
+  };
+
+  const handleInsertDivisionAfter = (afterIdx: number | null) => {
+    const insertAt = afterIdx !== null ? afterIdx + 1 : shotDivisions.length;
+    // Brand-new inserted scene starts COMPLETELY BLANK so new shots are added cleanly here
+    // and existing shots from old scenes NEVER merge into this new scene.
+    const newItem: ShotDivision = {
+      shotNumber: insertAt + 1,
+      act: "",
+      beat: "",
+      camera: "",
+      durationSec: 20,
+      timecode: "00:00-00:20",
+      suggestedScenes: 1,
+    };
+
+    const next = [...shotDivisions];
+    next.splice(insertAt, 0, newItem);
+    const recalced = recalcShotDivisions(next);
+
+    // Shift existing Story Studio shotNumbers so the brand-new blank scene has 0 old shots attached
+    const remap: Record<number, number | null> = {};
+    shotDivisions.forEach((origItem, origIdx) => {
+      const targetPos = origIdx >= insertAt ? origIdx + 1 : origIdx;
+      remap[origItem.shotNumber] = recalced[targetPos].shotNumber;
+    });
+
+    setShotDivisions(recalced);
+    if (onRemapSceneShots) onRemapSceneShots(remap);
+    setCustomSceneCount(String(recalced.length));
+    setActiveDivIndex(insertAt);
+    setEditingDivIndex(insertAt);
+  };
+
+  const handleDeleteDivision = async (idx: number) => {
+    const target = shotDivisions[idx];
+    if (!target) return;
+    const label = target.act?.trim() ? `SCENE ${target.shotNumber} (${target.act})` : `SCENE ${target.shotNumber} (Blank)`;
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: label,
+      enLabel: label,
+      bnHint: "Cancel চাপলে এই সিন কার্ডটি ডিলিট হবে না।",
+      enHint: "Click Cancel to keep this scene card.",
+      danger: true,
+    });
+    if (!ok) return;
+
+    const remaining = shotDivisions.filter((_, i) => i !== idx);
+    const next = recalcShotDivisions(remaining);
+
+    const remap: Record<number, number | null> = {};
+    remap[target.shotNumber] = null;
+    remaining.forEach((origItem, newIdx) => {
+      remap[origItem.shotNumber] = next[newIdx].shotNumber;
+    });
+
+    setShotDivisions(next);
+    if (onRemapSceneShots) onRemapSceneShots(remap);
+    setCustomSceneCount(next.length > 0 ? String(next.length) : "");
+    if (editingDivIndex === idx) setEditingDivIndex(null);
+    else if (editingDivIndex !== null && editingDivIndex > idx) setEditingDivIndex(editingDivIndex - 1);
+    if (activeDivIndex === idx) setActiveDivIndex(next.length > 0 ? Math.min(idx, next.length - 1) : null);
+    else if (activeDivIndex !== null && activeDivIndex > idx) setActiveDivIndex(activeDivIndex - 1);
+  };
   const [planStatus, setPlanStatus] = useState<{
     phase: "idle" | "working" | "ready" | "fallback";
     message: string;
@@ -284,6 +454,17 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
   };
 
   const handleBuildStorylineAndScenes = async (overrideSceneCount?: number) => {
+    const hasExistingPlan = shotDivisions.length > 0;
+    if (hasExistingPlan) {
+      const ok = await confirmOverwrite(true, {
+        language,
+        bnLabel: `${shotDivisions.length}টি সিনের বর্তমান Scene Division Plan`,
+        enLabel: `current Scene Division Plan (${shotDivisions.length} scenes)`,
+        bnHint: "Cancel চাপলে আপনার বর্তমান সিন প্ল্যান ও স্টোরিলাইন অক্ষত থাকবে।",
+        enHint: "Click Cancel to keep your current scene plan and storyline unchanged.",
+      });
+      if (!ok) return;
+    }
     const total = Math.max(15, profile.durationSec || 60);
     const parsedCustom = Number(customSceneCount);
     const targetScenes = Math.max(1, Math.min(60, overrideSceneCount || (Number.isFinite(parsedCustom) && parsedCustom >= 1 ? Math.round(parsedCustom) : getRecommendedSceneCount(total))));
@@ -980,13 +1161,15 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const divs = buildShotDivisions(
-                    profile.durationSec || 60,
-                    profile.plotFlow || "",
-                    profile.productName || "AI Film",
-                    profile.environment || ""
-                  );
-                  setShotDivisions(divs);
+                  if (shotDivisions.length === 0) {
+                    const divs = buildShotDivisions(
+                      profile.durationSec || 60,
+                      profile.plotFlow || "",
+                      profile.productName || "AI Film",
+                      profile.environment || ""
+                    );
+                    setShotDivisions(divs);
+                  }
                   if (onGenerateStoryIdea) onGenerateStoryIdea();
                   else onNavigate("story");
                 }}
@@ -1123,32 +1306,225 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
                     >
                       {language === "bn" ? "AI চাঙ্ক রান" : "Run AI Chunks"}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInsertDivisionAfter(activeDivIndex)}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-500/60 bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-200 hover:bg-emerald-500/25"
+                      title={language === "bn" ? "নতুন সিন কার্ড যোগ করুন" : "Add a new scene card"}
+                    >
+                      <Plus className="h-3 w-3" />
+                      {language === "bn" ? "সিন যোগ" : "Add Scene"}
+                    </button>
                   </div>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {shotDivisions.map((sh) => (
+                  {shotDivisions.map((sh, idx) => {
+                    const isEditing = editingDivIndex === idx;
+                    const isActive = activeDivIndex === idx || isEditing;
+                    return (
                     <div
-                      key={sh.shotNumber}
-                      className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs"
+                      key={`scene-div-${idx}-${sh.shotNumber}`}
+                      onClick={() => setActiveDivIndex(idx)}
+                      className={`rounded-xl border p-3 text-xs transition ${
+                        isActive
+                          ? "border-teal-400/90 bg-slate-900/95 ring-1 ring-teal-500/40"
+                          : "border-slate-800 bg-slate-900/70 hover:border-slate-700"
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="rounded bg-teal-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-teal-300">
-                          SCENE {sh.shotNumber}
-                        </span>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {sh.timecode} ({sh.durationSec}s)
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                              isActive
+                                ? "bg-teal-500 text-slate-950"
+                                : "bg-teal-500/15 text-teal-300"
+                            }`}
+                          >
+                            SCENE {sh.shotNumber}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            {sh.timecode} ({sh.durationSec}s)
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveDivision(idx, -1);
+                            }}
+                            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300 disabled:opacity-25"
+                            title={language === "bn" ? "সিন উপরে নিন" : "Move scene up"}
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === shotDivisions.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveDivision(idx, 1);
+                            }}
+                            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300 disabled:opacity-25"
+                            title={language === "bn" ? "সিন নিচে নিন" : "Move scene down"}
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleInsertDivisionAfter(idx);
+                            }}
+                            className="rounded p-1 text-emerald-300 hover:bg-emerald-500/15"
+                            title={language === "bn" ? "এই সিনের পরেই নতুন সিন যোগ করুন" : "Insert new scene right after"}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveDivIndex(idx);
+                              setEditingDivIndex(isEditing ? null : idx);
+                            }}
+                            className={`rounded p-1 transition ${
+                              isEditing
+                                ? "bg-teal-500 text-slate-950"
+                                : "text-slate-300 hover:bg-slate-800 hover:text-teal-300"
+                            }`}
+                            title={isEditing ? (language === "bn" ? "সম্পন্ন" : "Done editing") : (language === "bn" ? "সিন এডিট করুন" : "Edit scene")}
+                          >
+                            {isEditing ? <Check className="h-3 w-3" /> : <Pencil className="h-3 w-3" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDeleteDivision(idx);
+                            }}
+                            className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                            title={language === "bn" ? "সিন ডিলিট করুন" : "Delete scene"}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
-                      <p className="mt-1.5 font-semibold text-slate-100">{sh.act}</p>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-300">
-                        {sh.beat}
-                      </p>
-                      <p className="mt-1 text-[10.5px] text-slate-400">{sh.camera}</p>
-                      <p className="mt-1.5 text-[10px] font-semibold text-amber-300">
-                        ~{sh.suggestedScenes} {language === "bn" ? "টি শট (ক্যামেরা অ্যাঙ্গেল)" : "planned shots"}
-                      </p>
+
+                      {isEditing ? (
+                        <div className="mt-2 space-y-2 border-t border-slate-800 pt-2">
+                          <input
+                            type="text"
+                            value={sh.act}
+                            onChange={(e) => handleUpdateDivision(idx, { act: e.target.value })}
+                            placeholder={language === "bn" ? "সিন টাইটেল" : "Scene title"}
+                            className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-semibold text-slate-100 focus:border-teal-400 focus:outline-none"
+                          />
+                          <textarea
+                            rows={2}
+                            value={sh.beat}
+                            onChange={(e) => handleUpdateDivision(idx, { beat: e.target.value })}
+                            placeholder={language === "bn" ? "সিনের ঘটনা..." : "Scene beat / description..."}
+                            className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 focus:border-teal-400 focus:outline-none"
+                          />
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              value={sh.camera}
+                              onChange={(e) => handleUpdateDivision(idx, { camera: e.target.value })}
+                              placeholder={
+                                language === "bn"
+                                  ? "যেমন: Wide Establishing → Slow Pan → Close-Up"
+                                  : "e.g. Wide Establishing → Slow Pan → Close-Up"
+                              }
+                              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[10.5px] text-slate-200 focus:border-teal-400 focus:outline-none"
+                            />
+                            <select
+                              value={
+                                CAMERA_MIX_PRESETS.some((p) => p.value === sh.camera)
+                                  ? sh.camera
+                                  : ""
+                              }
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                handleUpdateDivision(idx, { camera: e.target.value });
+                              }}
+                              className="w-full rounded-md border border-teal-500/35 bg-slate-900 px-2 py-1 text-[10.5px] font-medium text-teal-200 focus:border-teal-400 focus:outline-none"
+                            >
+                              <option value="">
+                                {language === "bn"
+                                  ? "ক্যামেরা মিক্স সাজেশন বেছে নিন..."
+                                  : "Pick a Camera Mix suggestion..."}
+                              </option>
+                              {CAMERA_MIX_GROUPS.map((grp) => (
+                                <optgroup
+                                  key={grp.id}
+                                  label={language === "bn" ? grp.labelBn : grp.labelEn}
+                                >
+                                  {CAMERA_MIX_PRESETS.filter((p) => p.category === grp.id).map((p) => (
+                                    <option key={p.value} value={p.value}>
+                                      {p.value} — {p.bn}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-2 text-[10.5px] text-slate-400">
+                            <label className="flex items-center gap-1">
+                              <span>{language === "bn" ? "সময়(s):" : "Dur(s):"}</span>
+                              <input
+                                type="number"
+                                min={2}
+                                max={600}
+                                value={sh.durationSec}
+                                onChange={(e) =>
+                                  handleUpdateDivision(idx, { durationSec: Math.max(2, Number(e.target.value) || 10) })
+                                }
+                                className="w-14 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-center font-mono text-slate-100 focus:border-teal-400 focus:outline-none"
+                              />
+                            </label>
+                            <label className="flex items-center gap-1">
+                              <span>{language === "bn" ? "শট সংখ্যা:" : "Shots:"}</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={30}
+                                value={sh.suggestedScenes}
+                                onChange={(e) =>
+                                  handleUpdateDivision(idx, { suggestedScenes: Math.max(1, Number(e.target.value) || 2) })
+                                }
+                                className="w-12 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-center font-mono text-amber-200 focus:border-teal-400 focus:outline-none"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingDivIndex(null);
+                              }}
+                              className="ml-auto rounded bg-teal-500 px-2 py-0.5 text-[10px] font-bold text-slate-950 hover:bg-teal-400"
+                            >
+                              {language === "bn" ? "সেভ / Done" : "Done"}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="mt-1.5 font-semibold text-slate-100">{sh.act}</p>
+                          <p className="mt-1 line-clamp-2 text-[11px] text-slate-300">
+                            {sh.beat}
+                          </p>
+                          <p className="mt-1 text-[10.5px] text-slate-400">{sh.camera}</p>
+                          <p className="mt-1.5 text-[10px] font-semibold text-amber-300">
+                            ~{sh.suggestedScenes} {language === "bn" ? "টি শট (ক্যামেরা অ্যাঙ্গেল)" : "planned shots"}
+                          </p>
+                        </>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

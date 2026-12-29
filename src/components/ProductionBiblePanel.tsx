@@ -1,3 +1,4 @@
+import { confirmOverwrite } from "../utils/contentGuard";
 import React, { useState } from "react";
 import {
   Users,
@@ -193,6 +194,372 @@ function buildSampleBible(bn: boolean): Partial<AudienceProfile> {
   };
 }
 
+
+interface PresetGroup {
+  labelEn: string;
+  labelBn: string;
+  options: { value: string; bn: string }[];
+}
+
+const ENV_TIME_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Daylight (Morning → Noon)",
+    labelBn: "দিনের আলো (ভোর → দুপুর)",
+    options: [
+      { value: "Pre-dawn (4:30 AM)", bn: "ভোরের আগে / আধো অন্ধকার" },
+      { value: "Early Morning / Dawn", bn: "সকাল / ভোরের নরম আলো" },
+      { value: "Crisp Mid-Morning", bn: "উজ্জ্বল সকাল" },
+      { value: "Bright Noon / Midday", bn: "কড়া দুপুর" },
+      { value: "Late Afternoon", bn: "বিকেলের নরম রোদ" },
+    ],
+  },
+  {
+    labelEn: "Golden / Blue Hour",
+    labelBn: "সন্ধ্যা ও গোধূলি",
+    options: [
+      { value: "Golden Hour / Sunset", bn: "গোধূলি / সোনালী সূর্যাস্ত" },
+      { value: "Dusk / Twilight", bn: "সন্ধ্যা নামার মুহূর্ত" },
+      { value: "Blue Hour (Evening)", bn: "নীল সন্ধ্যা (আর্কিটেকচার/শহর)" },
+    ],
+  },
+  {
+    labelEn: "Night & Late Night",
+    labelBn: "রাত ও গভীর রাত",
+    options: [
+      { value: "Night (8:00–10:30 PM)", bn: "রাত (সাধারণ)" },
+      { value: "Midnight (12:00 AM)", bn: "মধ্যরাত" },
+      { value: "Late Night (2:00–3:30 AM)", bn: "গভীর নিঝুম রাত" },
+      { value: "Neon City Night", bn: "নিয়ন আলোর শহর রাত" },
+    ],
+  },
+  {
+    labelEn: "Timeless / Indoor Studio",
+    labelBn: "সময়-নিরপেক্ষ / ইনডোর",
+    options: [
+      { value: "Timeless Indoor (Controlled Light)", bn: "নিয়ন্ত্রিত ইনডোর আলো" },
+      { value: "Overcast Flat Day", bn: "মেঘলা দিনের সমান আলো" },
+    ],
+  },
+];
+
+const ENV_WEATHER_MOOD_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Cozy, Romantic & Calm",
+    labelBn: "শান্ত, রোমান্টিক ও ঘরোয়া",
+    options: [
+      { value: "Calm, Warm & Intimate", bn: "শান্ত, উষ্ণ ও ঘরোয়া" },
+      { value: "Natural Cool & Quiet", bn: "ঠান্ডা, নীরব ও স্বাভাবিক" },
+      { value: "Dreamy Soft Breeze", bn: "স্বপ্নিল হালকা বাতাস" },
+      { value: "Clear Pleasant Weather", bn: "পরিষ্কার ও মনোরম আবহাওয়া" },
+    ],
+  },
+  {
+    labelEn: "Rain, Fog & Monsoon",
+    labelBn: "বৃষ্টি, কুয়াশা ও বর্ষা",
+    options: [
+      { value: "Light Monsoon Rain & Mist", bn: "হালকা বর্ষার বৃষ্টি ও কুয়াশা" },
+      { value: "Heavy Storm & Lightning", bn: "প্রবল ঝড়-বৃষ্টি ও বজ্রপাত" },
+      { value: "Dense Morning Fog / Haze", bn: "ঘন সকালের কুয়াশা" },
+      { value: "After-Rain Wet Reflections", bn: "বৃষ্টির পর ভেজা প্রতিফলন" },
+    ],
+  },
+  {
+    labelEn: "Dramatic, Tense & Dark",
+    labelBn: "উত্তেজনাপূর্ণ, অন্ধকার ও নাটকীয়",
+    options: [
+      { value: "Moody, Tense & Suspenseful", bn: "রহস্যময় ও টানটান উত্তেজনা" },
+      { value: "Cold, Lonely & Melancholic", bn: "শীতল, নিঃসঙ্গ ও বিষণ্ণ" },
+      { value: "Overcast & Gloomy", bn: "মেঘলা ও গুমোট" },
+    ],
+  },
+  {
+    labelEn: "Urban, Outdoor & Action",
+    labelBn: "শহর, বাইরের জগৎ ও অ্যাকশন",
+    options: [
+      { value: "Busy, Energetic Urban Vibe", bn: "ব্যস্ত ও প্রাণবন্ত শহর" },
+      { value: "Dusty Golden Heat / Summer", bn: "ধুলোময় গরম দুপুর / গ্রীষ্ম" },
+      { value: "Windy & High-Energy Action", bn: "ঝড়ো বাতাস ও গতিশীল অ্যাকশন" },
+      { value: "Snowy / Winter Chill", bn: "তুষারাবৃত / কনকনে শীত" },
+    ],
+  },
+];
+
+const ENV_LIGHTING_SET_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Warm Indoor & Bedroom / Home",
+    labelBn: "ঘরোয়া ও ইনডোর লাইটিং",
+    options: [
+      { value: "Low-key warm bedside lamp glow, soft deep shadows", bn: "বেডসাইড ল্যাম্পের নরম আলো ও ছায়া" },
+      { value: "Soft warm tungsten ceiling lights, cozy wooden textures", bn: "হালকা হলুদ ঘরোয়া আলো ও কাঠের সেট" },
+      { value: "Candlelight flicker, intimate amber highlights, dark corners", bn: "মোমবাতির কাঁপা আলো ও রোমান্টিক ছায়া" },
+      { value: "Single window sunlight beams, gentle dust motes in air", bn: "জানালা দিয়ে ঢোকা একচিলতে রোদ" },
+    ],
+  },
+  {
+    labelEn: "Cinematic / Moody / Thriller",
+    labelBn: "সিনেম্যাটিক, রহস্য ও ড্রামা",
+    options: [
+      { value: "High-contrast chiaroscuro lighting, sharp teal-amber split", bn: "উচ্চ-কনট্রাস্ট ড্রামাটিক নীল-হলুদ আলো" },
+      { value: "Cool moonlight through blinds casting striped shadows", bn: "পর্দার ফাঁক দিয়ে আসা চাঁদের আলো" },
+      { value: "Single overhead spotlight, atmospheric haze, dark backdrop", bn: "ওপর থেকে পড়া সিঙ্গেল স্পটলাইট" },
+    ],
+  },
+  {
+    labelEn: "Office, Corporate & City Exterior",
+    labelBn: "অফিস, বিল্ডিং ও শহরের আলো",
+    options: [
+      { value: "Clean natural daylight through floor-to-ceiling glass walls", bn: "অফিসের বড় কাঁচের জানালা দিয়ে দিনের আলো" },
+      { value: "Crisp modern architectural lighting, glass & steel reflections", bn: "আধুনিক কর্পোরেট বিল্ডিং ও কাঁচের প্রতিফলন" },
+      { value: "Warm amber sodium streetlamps reflecting off wet asphalt", bn: "রাস্তার সোডিয়াম ল্যাম্প ও ভেজা পিচের ছায়া" },
+      { value: "Vibrant neon signage & car headlights in misty night air", bn: "রাতের শহরের নিয়ন আলো ও গাড়ির হেডলাইট" },
+    ],
+  },
+  {
+    labelEn: "Natural Outdoor & Action",
+    labelBn: "প্রকৃতি ও বড় অ্যাকশন সেট",
+    options: [
+      { value: "Golden hour warm backlight, soft cinematic lens flare", bn: "গোধূলির ব্যাকলাইট ও নরম লেন্স ফ্লেয়ার" },
+      { value: "Overcast diffused daylight, natural balanced colors", bn: "মেঘলা দিনের নরম সমান আলো" },
+      { value: "Dramatic rim lighting, volumetric smoke & dynamic dust", bn: "হিরো রিম লাইট, ধোঁয়া ও অ্যাকশন পরিবেশ" },
+    ],
+  },
+];
+
+const CHAR_AGE_BUILD_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Young Adults (20–32)",
+    labelBn: "তরুণ-তরুণী (২০–৩২)",
+    options: [
+      { value: "23, slim, graceful posture, expressive eyes", bn: "২৩ বছর, ছিপছিপে ও মায়াবী চোখ" },
+      { value: "26, average slim build, natural confident stance", bn: "২৬ বছর, স্বাভাবিক ছিপছিপে ও আত্মবিশ্বাসী" },
+      { value: "29, lean athletic build, alert sharp posture", bn: "২৯ বছর, ফিট ও তীক্ষ্ণ গড়ন" },
+      { value: "32, well-built normal physique, broad shoulders", bn: "৩২ বছর, সুগঠিত ও সাধারণ পেশিবহুল" },
+    ],
+  },
+  {
+    labelEn: "Mature & Senior (35–65+)",
+    labelBn: "পরিণত ও প্রবীণ (৩৫–৬৫+)",
+    options: [
+      { value: "38, composed mature build, calm authoritative presence", bn: "৩৮ বছর, গম্ভীর ও পরিণত ব্যক্তিত্ব" },
+      { value: "48, sturdy middle-aged build, warm weathered face", bn: "৪৮ বছর, মধ্যবয়স্ক ও অভিজ্ঞ মুখ" },
+      { value: "62, silver-haired elder, dignified slightly stooped posture", bn: "৬২ বছর, পাকা চুল ও প্রবীণ অভিজাত ভাব" },
+    ],
+  },
+  {
+    labelEn: "Youth / Action Builds",
+    labelBn: "কিশোর / অ্যাকশন গড়ন",
+    options: [
+      { value: "18, youthful energetic build, bright curious expression", bn: "১৮ বছর, প্রাণবন্ত ও তরুণ" },
+      { value: "30, muscular action-hero build, strong jawline", bn: "৩০ বছর, শক্তিশালী অ্যাকশন হিরো গড়ন" },
+    ],
+  },
+];
+
+const CHAR_WARDROBE_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Casual & Everyday",
+    labelBn: "সাধারণ ও দৈনন্দিন পোশাক",
+    options: [
+      { value: "Soft cotton t-shirt and dark relaxed jeans", bn: "কটন টি-শার্ট ও ডার্ক জিন্স" },
+      { value: "Crisp white shirt with rolled sleeves and chinos", bn: "সাদা শার্ট ও চিনোস প্যান্ট" },
+      { value: "Cozy knitted sweater over casual trousers", bn: "হালকা সোয়েটার ও ট্রাউজার" },
+    ],
+  },
+  {
+    labelEn: "Traditional / Ethnic",
+    labelBn: "ঐতিহ্যবাহী ও দেশীয় পোশাক",
+    options: [
+      { value: "Elegant handloom cotton saree, minimal jewelry", bn: "সুন্দর সুতির শাড়ি ও হালকা গয়না" },
+      { value: "Festive silk saree in deep jewel tone", bn: "উৎসবের সিল্ক শাড়ি" },
+      { value: "Classic kurta-pajama in muted earthy color", bn: "সাদামাটা পাঞ্জাবি-পায়জামা" },
+    ],
+  },
+  {
+    labelEn: "Corporate, Office & Formal",
+    labelBn: "অফিস ও ফরমাল পোশাক",
+    options: [
+      { value: "Tailored dark blazer, crisp shirt, minimalist watch", bn: "ডার্ক ব্লেজার, ফরমাল শার্ট ও ঘড়ি" },
+      { value: "Smart office blouse with high-waist trousers", bn: "স্মার্ট অফিস টপ ও ফরমাল প্যান্ট" },
+      { value: "Sharp three-piece charcoal business suit", bn: "চারকোল ফরমাল বিজনেস স্যুট" },
+    ],
+  },
+  {
+    labelEn: "Nightwear & Relaxed Home",
+    labelBn: "ঘরোয়া ও রাতের পোশাক",
+    options: [
+      { value: "Soft silk nightgown / relaxed loungewear", bn: "নরম সিল্ক নাইটড্রেস / ঘরোয়া পোশাক" },
+      { value: "Comfortable cotton pajama set, barefoot", bn: "আরামদায়ক সুতির পায়জামা সেট" },
+    ],
+  },
+  {
+    labelEn: "Action, Outdoor & Jacket",
+    labelBn: "অ্যাকশন ও আউটডোর পোশাক",
+    options: [
+      { value: "Dark leather/rain jacket over t-shirt, sturdy boots", bn: "ডার্ক জ্যাকেট ও বুট" },
+      { value: "Athletic hoodie, cargo pants, running sneakers", bn: "স্পোর্টস হুডি ও কার্গো প্যান্ট" },
+    ],
+  },
+];
+
+const CHAR_PERSONALITY_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Warm, Kind & Romantic",
+    labelBn: "নরম, রোমান্টিক ও আন্তরিক",
+    options: [
+      { value: "Warm, gentle, shy smile, affectionate nature", bn: "নরম স্বভাব, মিষ্টি হাসি ও ভালোবাসাপূর্ণ" },
+      { value: "Empathetic, caring, emotionally expressive", bn: "সহানুভূতিশীল ও আবেগপ্রবণ" },
+      { value: "Dreamy, romantic, soft-spoken presence", bn: "স্বপ্নালু ও মৃদুভাষী" },
+    ],
+  },
+  {
+    labelEn: "Confident, Leader & Authoritative",
+    labelBn: "আত্মবিশ্বাসী ও নেতৃত্বগুণ",
+    options: [
+      { value: "Confident, calm leader, authoritative yet charming", bn: "আত্মবিশ্বাসী, শান্ত ও প্রভাবশালী" },
+      { value: "Ambitious, sharp-minded, decisive corporate thinker", bn: "উচ্চাকাঙ্ক্ষী ও দ্রুত সিদ্ধান্ত নেয়" },
+      { value: "Bold, fearless, protective hero energy", bn: "সাহসী ও রক্ষক মানসিকতার" },
+    ],
+  },
+  {
+    labelEn: "Mysterious, Intense & Complex",
+    labelBn: "রহস্যময় ও গম্ভীর",
+    options: [
+      { value: "Quiet, observant, hiding a deep secret", bn: "শান্ত, পর্যবেক্ষণশীল ও রহস্যময়" },
+      { value: "Tense, conflicted, brooding intensity", bn: "দ্বন্দ্বগ্রস্ত ও গম্ভীর" },
+      { value: "Playful, mischievous, witty charm", bn: "দুষ্টুমিষ্টি, রসিক ও প্রাণবন্ত" },
+    ],
+  },
+];
+
+const CHAR_VISUAL_SIG_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Hair & Face Features",
+    labelBn: "চুল ও মুখের বৈশিষ্ট্য",
+    options: [
+      { value: "Long dark flowing hair, expressive dark eyes", bn: "লম্বা কালো চুল ও মায়াবী চোখ" },
+      { value: "Trimmed dark hair, light stubble, sharp jawline", bn: "ছাঁটা চুল ও হালকা দাড়ি" },
+      { value: "Braided hair with small silver hairpin, subtle bindi", bn: "বেণী করা চুল ও ছোট টিপ" },
+      { value: "Short modern bob cut, natural soft makeup", bn: "ছোট আধুনিক চুল ও ন্যাচারাল লুক" },
+    ],
+  },
+  {
+    labelEn: "Accessories & Signature Props",
+    labelBn: "গয়না, চশমা ও সিগনেচার জিনিস",
+    options: [
+      { value: "Vintage steel-rimmed glasses, classic wristwatch", bn: "ভিন্টেজ চশমা ও ক্লাসিক ঘড়ি" },
+      { value: "Minimal gold chain, small stud earrings", bn: "হালকা সোনার চেন ও ছোট কানের দুল" },
+      { value: "Dark leather satchel, rain-dampened shoulders", bn: "লেদার ব্যাগ ও হালকা ভেজা কাঁধ" },
+      { value: "Faint eyebrow scar, intense steady gaze", bn: "ভ্রুতে হালকা দাগ ও স্থির দৃষ্টি" },
+    ],
+  },
+];
+
+const PROP_MATERIAL_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Metal, Gold & Silver",
+    labelBn: "ধাতু, পিতল ও রূপা",
+    options: [
+      { value: "Aged brass metal with warm patina", bn: "পুরনো পিতলের ধাতু" },
+      { value: "Polished brushed steel / chrome finish", bn: "চকচকে স্টিল / ক্রোম" },
+      { value: "Tarnished silver with delicate engravings", bn: "হালকা কালচে রূপা" },
+    ],
+  },
+  {
+    labelEn: "Wood, Leather & Fabric",
+    labelBn: "কাঠ, চামড়া ও কাপড়",
+    options: [
+      { value: "Carved dark teak wood, natural grain", bn: "খোদাই করা সেগুন কাঠ" },
+      { value: "Worn brown stitched leather", bn: "ব্যবহৃত বাদামি চামড়া" },
+      { value: "Soft woven cotton / braided rope texture", bn: "নরম সুতি / বোনা দড়ি" },
+    ],
+  },
+  {
+    labelEn: "Glass, Paper & Modern Tech",
+    labelBn: "কাঁচ, কাগজ ও আধুনিক টেক",
+    options: [
+      { value: "Yellowed archival paper, faded fountain ink", bn: "হলদে পুরনো কাগজ ও কালি" },
+      { value: "Clear glass with subtle reflections", bn: "স্বচ্ছ কাঁচ ও আলোর প্রতিফলন" },
+      { value: "Matte black aluminum & glowing LED screen", bn: "ম্যাট ব্ল্যাক মেটাল ও গ্লোয়িং স্ক্রিন" },
+    ],
+  },
+];
+
+const PROP_CONDITION_GROUPS: PresetGroup[] = [
+  {
+    labelEn: "Modern & Clean",
+    labelBn: "নতুন ও আধুনিক",
+    options: [
+      { value: "Brand new, pristine, sleek modern finish", bn: "একদম নতুন ও ঝকঝকে" },
+      { value: "Lightly used, neat everyday condition", bn: "পরিষ্কার ও দৈনন্দিন ব্যবহৃত" },
+    ],
+  },
+  {
+    labelEn: "Vintage & Weathered",
+    labelBn: "পুরনো ও ভিন্টেজ",
+    options: [
+      { value: "1970s–80s vintage, slightly worn edges", bn: "পুরনো দিনের ভিন্টেজ ও ক্ষয়প্রাপ্ত" },
+      { value: "Heirloom antique, dusty patina, storied look", bn: "বংশপরম্পরায় পাওয়া প্রাচীন বস্তু" },
+      { value: "Rain-soaked, stained, or folded repeatedly", bn: "বৃষ্টিভেজা বা ভাঁজ পড়া দাগযুক্ত" },
+    ],
+  },
+  {
+    labelEn: "Damaged / Dramatic",
+    labelBn: "ভাঙা ও নাটকীয়",
+    options: [
+      { value: "Cracked glass / chipped surface, frozen in time", bn: "ফাটল ধরা / ভাঙা ও রহস্যময়" },
+      { value: "Scorched, scratched, heavy battle wear", bn: "পোড়া বা আঁচড়ের দাগযুক্ত" },
+    ],
+  },
+];
+
+function ComboPresetField({
+  value,
+  onChange,
+  placeholder,
+  selectLabel,
+  groups,
+  bn,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  selectLabel: string;
+  groups: PresetGroup[];
+  bn: boolean;
+}) {
+  const flatValues = groups.flatMap((g) => g.options.map((o) => o.value));
+  return (
+    <div className="min-w-0 space-y-1">
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full min-w-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-teal-400 focus:outline-none"
+      />
+      <select
+        value={flatValues.includes(value) ? value : ""}
+        onChange={(e) => {
+          if (!e.target.value) return;
+          onChange(e.target.value);
+        }}
+        className="w-full min-w-0 rounded border border-teal-500/30 bg-slate-900/90 px-2 py-1 text-[10.5px] font-medium text-teal-200 focus:border-teal-400 focus:outline-none"
+      >
+        <option value="">{selectLabel}</option>
+        {groups.map((grp) => (
+          <optgroup key={grp.labelEn} label={bn ? grp.labelBn : grp.labelEn}>
+            {grp.options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {bn ? `${opt.bn} — ${opt.value}` : opt.value}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export const ProductionBiblePanel: React.FC<ProductionBiblePanelProps> = ({
   profile,
   language,
@@ -342,6 +709,42 @@ export const ProductionBiblePanel: React.FC<ProductionBiblePanelProps> = ({
     updateBeats(next);
   };
 
+  function moveItem<T>(arr: T[], idx: number, delta: -1 | 1): T[] {
+    const target = idx + delta;
+    if (target < 0 || target >= arr.length) return arr;
+    const next = [...arr];
+    const [item] = next.splice(idx, 1);
+    next.splice(target, 0, item);
+    return next;
+  }
+
+  const charNameGroups: PresetGroup[] = [
+    ...(characters.some((c) => c.name.trim())
+      ? [
+          {
+            labelEn: "Your Characters",
+            labelBn: "আপনার তৈরি চরিত্রসমূহ",
+            options: characters
+              .map((c) => c.name.trim())
+              .filter(Boolean)
+              .map((name) => ({ value: name, bn: name })),
+          },
+        ]
+      : []),
+    {
+      labelEn: "Story Role Presets",
+      labelBn: "গল্পের ভূমিকা",
+      options: [
+        { value: "Lead Hero / Protagonist", bn: "প্রধান চরিত্র / নায়ক" },
+        { value: "Co-Lead / Partner", bn: "সহ-প্রধান চরিত্র / সঙ্গী" },
+        { value: "Shared by Both Leads", bn: "দুজন প্রধান চরিত্রেরই" },
+        { value: "Supporting Character", bn: "পার্শ্ব চরিত্র" },
+        { value: "Antagonist / Villain", bn: "খলনায়ক / প্রতিপক্ষ" },
+        { value: "Background / Set Dressing", bn: "ব্যাকগ্রাউন্ড / সেটের অংশ" },
+      ],
+    },
+  ];
+
   return (
     <div className="space-y-4 rounded-2xl border border-teal-500/25 bg-slate-900/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -418,61 +821,96 @@ export const ProductionBiblePanel: React.FC<ProductionBiblePanelProps> = ({
                 <span className="text-[11px] font-bold text-teal-400">
                   {bn ? `ক্যারেক্টার #${idx + 1}` : `Character #${idx + 1}`}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => updateCharacters(characters.filter((x) => x.id !== c.id))}
-                  className="text-slate-500 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => updateCharacters(moveItem(characters, idx, -1))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300 disabled:opacity-25"
+                    title={bn ? "উপরে নিন" : "Move up"}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === characters.length - 1}
+                    onClick={() => updateCharacters(moveItem(characters, idx, 1))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-teal-300 disabled:opacity-25"
+                    title={bn ? "নিচে নিন" : "Move down"}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmOverwrite(true, {
+                        language: bn ? "bn" : "en",
+                        bnLabel: `ক্যারেক্টার #${idx + 1}${c.name ? ` (${c.name})` : ""}`,
+                        enLabel: `Character #${idx + 1}${c.name ? ` (${c.name})` : ""}`,
+                        danger: true,
+                      });
+                      if (ok) updateCharacters(characters.filter((x) => x.id !== c.id));
+                    }}
+                    className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-400"
+                    title={bn ? "ডিলিট করুন" : "Delete"}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                <input
-                  type="text"
-                  placeholder={bn ? "নাম (যেমন: অনন্যা)" : "Name (e.g. Ananya)"}
-                  value={c.name}
-                  onChange={(e) =>
-                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)))
-                  }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
-                />
-                <input
-                  type="text"
-                  placeholder={bn ? "বয়স ও গড়ন (26, slim, expressive eyes)" : "Age & Build"}
+                <div className="min-w-0">
+                  <input
+                    type="text"
+                    placeholder={bn ? "নাম (যেমন: অনন্যা)" : "Name (e.g. Ananya)"}
+                    value={c.name}
+                    onChange={(e) =>
+                      updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)))
+                    }
+                    className="w-full min-w-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:border-teal-400 focus:outline-none"
+                  />
+                </div>
+                <ComboPresetField
                   value={c.ageBuild}
-                  onChange={(e) =>
-                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, ageBuild: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, ageBuild: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "বয়স ও গড়ন (26, slim...)" : "Age & Build"}
+                  selectLabel={bn ? "বয়স ও গড়ন বেছে নিন..." : "Pick Age & Build..."}
+                  groups={CHAR_AGE_BUILD_GROUPS}
+                  bn={bn}
                 />
-                <input
-                  type="text"
-                  placeholder={bn ? "পোশাক ও রঙ (mustard cotton saree)" : "Wardrobe & Colors"}
+                <ComboPresetField
                   value={c.wardrobe}
-                  onChange={(e) =>
-                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, wardrobe: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, wardrobe: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "পোশাক ও রঙ (cotton saree...)" : "Wardrobe & Colors"}
+                  selectLabel={bn ? "পোশাক বেছে নিন..." : "Pick Wardrobe..."}
+                  groups={CHAR_WARDROBE_GROUPS}
+                  bn={bn}
                 />
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  placeholder={bn ? "স্বভাব / অভিনয় স্টাইল" : "Personality & Acting Style"}
+                <ComboPresetField
                   value={c.personality}
-                  onChange={(e) =>
-                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, personality: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, personality: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "স্বভাব / অভিনয় স্টাইল" : "Personality & Acting Style"}
+                  selectLabel={bn ? "স্বভাব / ভায়ব বেছে নিন..." : "Pick Personality / Vibe..."}
+                  groups={CHAR_PERSONALITY_GROUPS}
+                  bn={bn}
                 />
-                <input
-                  type="text"
-                  placeholder={bn ? "ভিজ্যুয়াল সিগনেচার (glasses, braided hair, scar...)" : "Visual Signature (for Image consistency)"}
+                <ComboPresetField
                   value={c.visualSignature}
-                  onChange={(e) =>
-                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, visualSignature: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateCharacters(characters.map((x) => (x.id === c.id ? { ...x, visualSignature: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "ভিজ্যুয়াল সিগনেচার (glasses, hair...)" : "Visual Signature (for consistency)"}
+                  selectLabel={bn ? "ভিজ্যুয়াল সিগনেচার বেছে নিন..." : "Pick Visual Signature..."}
+                  groups={CHAR_VISUAL_SIG_GROUPS}
+                  bn={bn}
                 />
               </div>
             </div>
@@ -509,50 +947,84 @@ export const ProductionBiblePanel: React.FC<ProductionBiblePanelProps> = ({
                 <span className="text-[11px] font-bold text-cyan-400">
                   {bn ? `লোকেশন / সেট #${idx + 1}` : `Environment #${idx + 1}`}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => updateEnvironments(environments.filter((x) => x.id !== ev.id))}
-                  className="text-slate-500 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => updateEnvironments(moveItem(environments, idx, -1))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-cyan-300 disabled:opacity-25"
+                    title={bn ? "উপরে নিন" : "Move up"}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === environments.length - 1}
+                    onClick={() => updateEnvironments(moveItem(environments, idx, 1))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-cyan-300 disabled:opacity-25"
+                    title={bn ? "নিচে নিন" : "Move down"}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmOverwrite(true, {
+                        language: bn ? "bn" : "en",
+                        bnLabel: `লোকেশন #${idx + 1}${ev.name ? ` (${ev.name})` : ""}`,
+                        enLabel: `Environment #${idx + 1}${ev.name ? ` (${ev.name})` : ""}`,
+                        danger: true,
+                      });
+                      if (ok) updateEnvironments(environments.filter((x) => x.id !== ev.id));
+                    }}
+                    className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-400"
+                    title={bn ? "ডিলিট করুন" : "Delete"}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <input
-                  type="text"
-                  placeholder={bn ? "লোকেশনের নাম" : "Location Name"}
-                  value={ev.name}
-                  onChange={(e) =>
-                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, name: e.target.value } : x)))
-                  }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
-                />
-                <input
-                  type="text"
-                  placeholder={bn ? "সময় (Night / Dusk / Dawn)" : "Time of Day"}
+                <div className="min-w-0">
+                  <input
+                    type="text"
+                    placeholder={bn ? "লোকেশনের নাম" : "Location Name"}
+                    value={ev.name}
+                    onChange={(e) =>
+                      updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, name: e.target.value } : x)))
+                    }
+                    className="w-full min-w-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:border-cyan-400 focus:outline-none"
+                  />
+                </div>
+                <ComboPresetField
                   value={ev.timeOfDay}
-                  onChange={(e) =>
-                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, timeOfDay: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, timeOfDay: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "সময় (Night / Dusk / Dawn)" : "Time of Day"}
+                  selectLabel={bn ? "সময় বেছে নিন..." : "Pick Time of Day..."}
+                  groups={ENV_TIME_GROUPS}
+                  bn={bn}
                 />
-                <input
-                  type="text"
-                  placeholder={bn ? "আবহাওয়া ও মুড (Rain, Fog)" : "Weather / Mood"}
+                <ComboPresetField
                   value={ev.weatherMood}
-                  onChange={(e) =>
-                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, weatherMood: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, weatherMood: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "আবহাওয়া ও মুড" : "Weather / Mood"}
+                  selectLabel={bn ? "আবহাওয়া / মুড বেছে নিন..." : "Pick Weather / Mood..."}
+                  groups={ENV_WEATHER_MOOD_GROUPS}
+                  bn={bn}
                 />
-                <input
-                  type="text"
-                  placeholder={bn ? "লাইটিং ও আর্কিটেকচার" : "Lighting & Set Details"}
+                <ComboPresetField
                   value={ev.lightingDetails}
-                  onChange={(e) =>
-                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, lightingDetails: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateEnvironments(environments.map((x) => (x.id === ev.id ? { ...x, lightingDetails: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "লাইটিং ও সেট ডিটেইলস" : "Lighting & Set Details"}
+                  selectLabel={bn ? "লাইটিং ও সেট বেছে নিন..." : "Pick Lighting & Set..."}
+                  groups={ENV_LIGHTING_SET_GROUPS}
+                  bn={bn}
                 />
               </div>
             </div>
@@ -582,50 +1054,84 @@ export const ProductionBiblePanel: React.FC<ProductionBiblePanelProps> = ({
                 <span className="text-[11px] font-bold text-amber-400">
                   {bn ? `হিরো প্রপ #${idx + 1}` : `Hero Prop #${idx + 1}`}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => updateProps(propsList.filter((x) => x.id !== pr.id))}
-                  className="text-slate-500 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => updateProps(moveItem(propsList, idx, -1))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-25"
+                    title={bn ? "উপরে নিন" : "Move up"}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === propsList.length - 1}
+                    onClick={() => updateProps(moveItem(propsList, idx, 1))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-25"
+                    title={bn ? "নিচে নিন" : "Move down"}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmOverwrite(true, {
+                        language: bn ? "bn" : "en",
+                        bnLabel: `হিরো প্রপ #${idx + 1}${pr.name ? ` (${pr.name})` : ""}`,
+                        enLabel: `Hero Prop #${idx + 1}${pr.name ? ` (${pr.name})` : ""}`,
+                        danger: true,
+                      });
+                      if (ok) updateProps(propsList.filter((x) => x.id !== pr.id));
+                    }}
+                    className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-400"
+                    title={bn ? "ডিলিট করুন" : "Delete"}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <input
-                  type="text"
-                  placeholder={bn ? "বস্তুর নাম (পিতলের প্রদীপ)" : "Prop Name (Brass Lamp)"}
-                  value={pr.name}
-                  onChange={(e) =>
-                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, name: e.target.value } : x)))
-                  }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
-                />
-                <input
-                  type="text"
-                  placeholder={bn ? "উপাদান ও রঙ" : "Material & Color"}
+                <div className="min-w-0">
+                  <input
+                    type="text"
+                    placeholder={bn ? "বস্তুর নাম (পিতলের প্রদীপ)" : "Prop Name (Brass Lamp)"}
+                    value={pr.name}
+                    onChange={(e) =>
+                      updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, name: e.target.value } : x)))
+                    }
+                    className="w-full min-w-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+                <ComboPresetField
                   value={pr.materialColor}
-                  onChange={(e) =>
-                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, materialColor: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, materialColor: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "উপাদান ও রঙ" : "Material & Color"}
+                  selectLabel={bn ? "উপাদান / রঙ বেছে নিন..." : "Pick Material & Color..."}
+                  groups={PROP_MATERIAL_GROUPS}
+                  bn={bn}
                 />
-                <input
-                  type="text"
-                  placeholder={bn ? "অবস্থা / সময়কাল (vintage, worn)" : "Condition / Era"}
+                <ComboPresetField
                   value={pr.conditionEra}
-                  onChange={(e) =>
-                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, conditionEra: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, conditionEra: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "অবস্থা / সময়কাল" : "Condition / Era"}
+                  selectLabel={bn ? "অবস্থা / সময়কাল বেছে নিন..." : "Pick Condition / Era..."}
+                  groups={PROP_CONDITION_GROUPS}
+                  bn={bn}
                 />
-                <input
-                  type="text"
-                  placeholder={bn ? "কোন চরিত্র ব্যবহার করে" : "Used By"}
+                <ComboPresetField
                   value={pr.usedBy}
-                  onChange={(e) =>
-                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, usedBy: e.target.value } : x)))
+                  onChange={(val) =>
+                    updateProps(propsList.map((x) => (x.id === pr.id ? { ...x, usedBy: val } : x)))
                   }
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                  placeholder={bn ? "কোন চরিত্র ব্যবহার করে" : "Used By"}
+                  selectLabel={bn ? "ব্যবহারকারী বেছে নিন..." : "Pick Used By..."}
+                  groups={charNameGroups}
+                  bn={bn}
                 />
               </div>
             </div>
