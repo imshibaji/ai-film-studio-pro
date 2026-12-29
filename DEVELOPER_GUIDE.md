@@ -98,6 +98,45 @@ ai-film-studio/
 
 ## Version History
 
+### v1.0.141 (Full Session State Restore Across Restarts)
+- Persists and restores the last active tab (`afas_last_active_tab_v1`) and per-tab scroll position (`afas_last_scroll_v1`) in `src/App.tsx` so reopening the app returns directly to where you left off.
+- Persists and restores Story Studio working state (`src/components/StoryStudioView.tsx`): active shot (`afas_ss_active_shot_v1`), collapsed scene groups (`afas_ss_collapsed_scenes_v1`), collapsed individual shots (`afas_ss_collapsed_shots_v1`), and Master Storyboard preview toggle/mode (`afas_ss_preview_v1`).
+
+### v1.0.140 (Fix `EnvironmentCard` TypeScript Field Names in `StoryStudioView.tsx`)
+- Fixed `TS2339` build errors in `src/components/StoryStudioView.tsx` by replacing `.weather` / `.lighting` with the exact `EnvironmentCard` properties `.weatherMood` / `.lightingDetails`.
+
+### v1.0.139 (AI Shot Title Update & Per-Shot Collapse/Expand)
+- Added **Update Shot Title (AI)** (`suggest_title`) to the **AI Quick Action** dropdown on every shot card in `StoryStudioView.tsx`, using the full Story-First + neighbor-aware continuity context to generate a crisp cinematic English shot title directly into `scene.title`.
+- Added per-shot **Collapse / Expand** chevron toggle (`collapsedShotIds`) on every shot card header so individual shots can be collapsed to a single compact row or expanded on demand, and wired top **Expand All / Collapse All** buttons to sync individual shot cards as well.
+
+### v1.0.138 (Neighbor-Aware Scene-Wide Continuity for AI Shots, Keyframes & Video)
+- Upgraded `StoryStudioView.tsx` AI Quick Actions (`polish_visual`, `suggest_camera`, `suggest_motion`, `split_shot`) to inspect the **Previous Shot**, **Next Shot**, and matching **Production Bible Environment Card** (time of day, weather, lighting) so shots maintain seamless continuity across the entire scene with zero jarring jumps.
+- Added a **Scene-Wide Continuity Contract** to bulk `handleGenerate()` including Production Bible Character/Environment locks and the previous shot anchor.
+- Updated `src/utils/storyboard.ts` Keyframe Image & Video Generation prompts to embed `characterMotion`, per-line dialogue acting beats, and explicit continuity lock referencing the previous shot's last frame.
+
+### v1.0.137 (AI Quick Action: Suggest Character Motion)
+- Added **Suggest Character Motion** (`suggest_motion`) to the **AI Quick Action** dropdown on every shot card in `StoryStudioView.tsx`, using the Story-First context (Parent Scene Title, Shot Title, Location, Camera Move, Character Sheet, Dialogue & Emotions) to generate a concise English posture/blocking/acting phrase directly into `scene.characterMotion`.
+
+### v1.0.136 (Resizable Textarea for Story Studio Dialogue Flow)
+- Replaced the single-line `<input>` for spoken dialogue lines in `StoryStudioView.tsx` → **Dialogue Flow** with a compact, vertically resizable `<textarea rows={2}>` (`min-h-[40px] resize-y leading-relaxed`) so long Bengali/English/Hindi dialogues can be read and expanded cleanly by dragging the corner handle.
+- Top-aligned the row delete button (`mt-1.5 self-start`) to stay anchored cleanly when the textarea is resized.
+
+### v1.0.135 (Master Storyboard Order Sync With Left-Side Scene Groups)
+- Added `sortScenesByParentGroup()` in `src/utils/storyboard.ts` to stably order shots by parent scene (`Scene 1`, `Scene 2`, ..., unassigned last) matching the left-side `groupedScenes` layout.
+- Updated `buildDetailedStoryboardMarkdown()` and `computeSceneShotLabels()` to use `sortScenesByParentGroup()` so right-side Master Storyboard headings, timecodes (`00:00 → ...`), Continuity Hooks, and SFX rows always match the left-side order 1-to-1.
+- Updated `StoryStudioView.tsx` `handleGenerate()` and `exportMarkdownScript()` to keep newly generated shots and `.md` exports aligned in parent scene order.
+
+### v1.0.134 (Scene-Wise Sequential Shot Numbering Display)
+- Added `computeSceneShotLabels()` in `src/utils/storyboard.ts` to compute display-only sequential shot numbering reset per parent scene (`Scene 1 · Shot 1`, `Scene 1 · Shot 2`, `Scene 2 · Shot 1`, ...) while leaving underlying database `sceneNumber` IDs completely untouched.
+- Updated `StoryStudioView.tsx` shot card badges (with tooltip showing `Scene X · Shot Y (ID #N)`), Master Storyboard preview headings & Continuity Hooks, click-to-scroll active-shot sync, `.md` export headings, delete confirmation labels, and AI status messages to use scene-wise numbering.
+
+### v1.0.133 (Story Studio AI Generation for Camera Move, Character Motion & Dialogue Acting)
+- Updated `StoryStudioView.tsx` bulk generation (`handleGenerate`), JSON & Markdown parsers (`parseLlmOutputToScenes`), and Quick AI actions (`polish_dialogue`, `split_shot`) so AI now generates and populates:
+  - Concrete Hollywood `cameraMove` aligned with `buildWorldEnvironmentDirective()` for exterior, building, office, and city shots.
+  - Shot-level physical `characterMotion` (posture, movement, blocking, and acting state).
+  - Per-line Dialogue Flow `action` (physical gesture/expression while speaking).
+- Added Markdown fallback regex extraction for `CHARACTER MOTION` / `MOTION` / `ACTING` / `POSE`.
+
 ### v1.0.132 (Book Publishers — PDF Story Book vs Audio Story Book Mode, Optional Image & Audio Cue Suggestions)
 - Added `storyBookFormat` toggle (**`PDF Book`** vs **`Audio Story`**) in `src/components/BookPublishers.tsx` (persisted via `afas_storybook_format_v1`).
 - Made **Page Images completely optional**: added **`Off / বাদ`** (`"none"`) to `CartoonScene.imagePlacement` in `src/types/studio.ts`; in **Audio Story Book** mode, image frames are automatically hidden from preview/print for pure narration flow.

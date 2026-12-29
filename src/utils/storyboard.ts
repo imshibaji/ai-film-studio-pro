@@ -6,6 +6,48 @@ function formatTimecode(totalSec: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+export interface SceneShotLabel {
+  sceneNum: number;
+  localShotNum: number;
+  label: string;
+}
+
+/** Stably sorts shots by parent scene group (Scene 1, Scene 2, ..., unassigned last), preserving relative order inside each scene. */
+export function sortScenesByParentGroup(scenes: StoryScene[]): StoryScene[] {
+  return scenes
+    .map((scene, origIdx) => ({
+      scene,
+      origIdx,
+      key: scene.shotNumber && scene.shotNumber >= 1 ? scene.shotNumber : 0,
+    }))
+    .sort((a, b) => {
+      if (a.key === b.key) return a.origIdx - b.origIdx;
+      if (a.key === 0) return 1;
+      if (b.key === 0) return -1;
+      return a.key - b.key;
+    })
+    .map((x) => x.scene);
+}
+
+/** Computes display-only sequential shot numbers grouped per parent scene (leaves DB sceneNumber untouched). */
+export function computeSceneShotLabels(
+  scenes: StoryScene[]
+): Record<string, SceneShotLabel> {
+  const counts: Record<number, number> = {};
+  const map: Record<string, SceneShotLabel> = {};
+  for (const sc of sortScenesByParentGroup(scenes)) {
+    const sceneNum = sc.shotNumber && sc.shotNumber >= 1 ? sc.shotNumber : 1;
+    counts[sceneNum] = (counts[sceneNum] || 0) + 1;
+    const localShotNum = counts[sceneNum];
+    map[sc.id] = {
+      sceneNum,
+      localShotNum,
+      label: `Scene ${sceneNum} · Shot ${localShotNum}`,
+    };
+  }
+  return map;
+}
+
 export function buildDetailedStoryboardMarkdown(
   scenes: StoryScene[],
   audience: AudienceProfile
@@ -37,10 +79,12 @@ export function buildDetailedStoryboardMarkdown(
 
   lines.push("", "---", "", "## Shot-by-Shot Storyboard & Prompts", "");
 
+  const orderedScenes = sortScenesByParentGroup(scenes);
   const sfxTableRows: string[] = [];
+  const shotLabels = computeSceneShotLabels(orderedScenes);
   let cursor = 0;
 
-  scenes.forEach((sc, idx) => {
+  orderedScenes.forEach((sc, idx) => {
     const dur = sc.durationSec || 5;
     const startTc = formatTimecode(cursor);
     const endTc = formatTimecode(cursor + dur);
@@ -49,15 +93,21 @@ export function buildDetailedStoryboardMarkdown(
     const bgmMood =
       idx === 0
         ? "Soft atmospheric intro rise"
-        : idx === scenes.length - 1
+        : idx === orderedScenes.length - 1
         ? "Emotional resolution theme with gentle tail fade"
         : "Building cinematic underscore matching story tension";
 
     const sfxHint = `Ambient environment tone & movement foley matching ${sc.location || "scene"}`;
-    const cleanHeading = /^Scene\s+\d+\s*[·\-:]/i.test(sc.title.trim())
-      ? sc.title.trim()
-      : `Scene ${sc.shotNumber || 1} · Shot ${sc.sceneNumber}: ${sc.title}`;
-    const shortTag = `Scene ${sc.shotNumber || 1} · Shot ${sc.sceneNumber}`;
+    const lbl = shotLabels[sc.id] || {
+      sceneNum: sc.shotNumber || 1,
+      localShotNum: sc.sceneNumber,
+      label: `Scene ${sc.shotNumber || 1} · Shot ${sc.sceneNumber}`,
+    };
+    const strippedTitle = sc.title.trim().replace(/^Scene\s+\d+\s*[·\-:]\s*Shot\s+\d+\s*[:\-–—]?\s*/i, "");
+    const cleanHeading = strippedTitle
+      ? `${lbl.label}: ${strippedTitle}`
+      : lbl.label;
+    const shortTag = lbl.label;
     sfxTableRows.push(
       `| ${shortTag} | \`${startTc}–${endTc}\` | ${sfxHint} | -18 dB |`
     );
@@ -70,20 +120,37 @@ export function buildDetailedStoryboardMarkdown(
       `- **Continuity Hook:** ${
         idx === 0
           ? "Opening establishing frame (use Character Sheet + Background Plate)"
-          : `Match color grade, subject pose & lighting from **Scene ${scenes[idx - 1].shotNumber || 1} · Shot ${scenes[idx - 1].sceneNumber} Last Frame**`
+          : `Match color grade, subject pose & lighting from **${shotLabels[orderedScenes[idx - 1].id]?.label || `Scene ${orderedScenes[idx - 1].shotNumber || 1} · Shot ${orderedScenes[idx - 1].sceneNumber}`} Last Frame**`
       }`
     );
     lines.push("");
+    const motionCue = sc.characterMotion?.trim() ? ` Character motion & pose: ${sc.characterMotion.trim()}.` : "";
+    const prevLbl =
+      idx > 0
+        ? shotLabels[orderedScenes[idx - 1].id]?.label ||
+          `Scene ${orderedScenes[idx - 1].shotNumber || 1} · Shot ${orderedScenes[idx - 1].sceneNumber}`
+        : "";
+    const dlgActions = sc.dialogues
+      .map((d) => (d.action?.trim() ? `${d.speaker}: ${d.action.trim()}` : ""))
+      .filter(Boolean)
+      .join("; ");
+    const actionCue = dlgActions ? ` Acting beats: ${dlgActions}.` : "";
+    const continuityLock = prevLbl
+      ? ` Strict continuity lock: match character face, hair, wardrobe, props, room layout, time of day, lighting direction, and color grade from ${prevLbl} Last Frame.`
+      : " Establish consistent character appearance, wardrobe, lighting direction, color grade, and set layout from Production Bible for all following shots.";
+
     lines.push("**Image / Keyframe Prompt:**");
     lines.push("```text");
-    lines.push(`${sc.visualPrompt}. Setting: ${sc.location}. Camera: ${sc.cameraMove}. Consistent character appearance from Character Sheet.`);
+    lines.push(
+      `${sc.visualPrompt}. Setting: ${sc.location}. Camera: ${sc.cameraMove}.${motionCue}${actionCue}${continuityLock}`
+    );
     lines.push("```");
     lines.push("");
     lines.push("**Video Generation Prompt (Image-to-Video):**");
     lines.push("```text");
     lines.push(
-      `Animate keyframe smoothly over ${dur}s (${sc.cameraMove}). ${sc.visualPrompt}. Natural motion, cinematic lighting, 24fps.${
-        idx > 0 ? " Preserve continuity from previous shot last frame." : ""
+      `Animate keyframe smoothly over ${dur}s (${sc.cameraMove}). ${sc.visualPrompt}.${motionCue}${actionCue} Natural physics, steady cinematic lighting, 24fps.${
+        prevLbl ? ` Seamless transition from ${prevLbl} Last Frame with zero visual jump.` : ""
       }`
     );
     lines.push("```");

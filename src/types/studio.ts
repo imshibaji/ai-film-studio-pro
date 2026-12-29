@@ -289,6 +289,6 @@ export interface TauriCommandResult {
   output_path?: string | null;
 }
 
-export const APP_VERSION = "1.0.132";
+export const APP_VERSION = "1.0.141";
 export const APP_NAME = "AI Film Studio Pro";
 export const USD_TO_INR_RATE = 92.86;

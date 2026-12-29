@@ -177,7 +177,70 @@ const DEFAULT_COMIC_PANELS: ComicPanel[] = [
 const DEFAULT_TIMELINE_CLIPS: TimelineClip[] = [];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<StudioTab>("audience");
+  const VALID_TABS: StudioTab[] = [
+    "projects", "audience", "story", "ad", "audio",
+    "video", "cartoon", "editor", "api", "cost", "settings",
+  ];
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => {
+    try {
+      const saved = localStorage.getItem("afas_last_active_tab_v1") as StudioTab | null;
+      return saved && VALID_TABS.includes(saved) ? saved : "audience";
+    } catch {
+      return "audience";
+    }
+  });
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const scrollSaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("afas_last_active_tab_v1", activeTab);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el || activeTab === "projects") return;
+    try {
+      const raw = localStorage.getItem("afas_last_scroll_v1");
+      const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      const targetTop = Number(map[activeTab]) || 0;
+      if (targetTop > 0) {
+        const raf = requestAnimationFrame(() => {
+          el.scrollTop = targetTop;
+        });
+        const t = window.setTimeout(() => {
+          if (mainScrollRef.current) mainScrollRef.current.scrollTop = targetTop;
+        }, 120);
+        return () => {
+          cancelAnimationFrame(raf);
+          window.clearTimeout(t);
+        };
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeTab]);
+
+  const handleMainScroll = () => {
+    const el = mainScrollRef.current;
+    if (!el || activeTab === "projects") return;
+    if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
+    const currentTab = activeTab;
+    const top = el.scrollTop;
+    scrollSaveTimerRef.current = window.setTimeout(() => {
+      try {
+        const raw = localStorage.getItem("afas_last_scroll_v1");
+        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        map[currentTab] = Math.round(top);
+        localStorage.setItem("afas_last_scroll_v1", JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    }, 180);
+  };
   const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(() =>
     loadFromStorage<boolean>("ai_film_studio_autosave_enabled_v1", true)
   );
@@ -222,7 +285,7 @@ export default function App() {
       time: new Date().toLocaleTimeString(),
       level: "info",
       source: "Studio",
-      message: "AI Film Studio Pro v1.0.132 initialized (27 API providers + multi-model loader + live pricing).",
+      message: "AI Film Studio Pro v1.0.141 initialized (27 API providers + multi-model loader + live pricing).",
     },
   ]);
 
@@ -1245,7 +1308,7 @@ export default function App() {
           </div>
         )}
 
-        <main className={activeTab === "projects" ? `flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden p-0 ${terminalOpen ? "pb-72" : ""}` : `h-full min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 pb-20 sm:px-6 sm:py-6 lg:px-8 lg:pb-6 ${terminalOpen ? "pb-80 lg:pb-80" : ""}`}>
+        <main ref={mainScrollRef} onScroll={handleMainScroll} className={activeTab === "projects" ? `flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden p-0 ${terminalOpen ? "pb-72" : ""}` : `h-full min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 pb-20 sm:px-6 sm:py-6 lg:px-8 lg:pb-6 ${terminalOpen ? "pb-80 lg:pb-80" : ""}`}>
           {activeTab === "projects" && (
             <ProjectWorkspaceView
               language={language}
@@ -1446,7 +1509,7 @@ export default function App() {
               language={language}
               currency={currency}
               theme={theme}
-              appVersion="1.0.132"
+              appVersion="1.0.141"
               activeProjectName={activeProjectName}
               activeProjectPath={activeProjectPath}
               autoSaveEnabled={autoSaveEnabled}

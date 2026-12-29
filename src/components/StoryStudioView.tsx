@@ -30,7 +30,7 @@ import {
 } from "../types/studio";
 import { t } from "../utils/i18n";
 import { confirmOverwrite } from "../utils/contentGuard";
-import { buildDetailedStoryboardMarkdown } from "../utils/storyboard";
+import { buildDetailedStoryboardMarkdown, computeSceneShotLabels, sortScenesByParentGroup } from "../utils/storyboard";
 import { renderMarkdownToHtml } from "../utils/markdownPreview";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import { fetchAvailableModels, generateWithLlm, loadAndActivateModel, LlmModelOption } from "../utils/llm";
@@ -230,8 +230,40 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   activeProjectPath,
   shotDivisions = [],
 }) => {
-  const [showStoryboardMd, setShowStoryboardMd] = useState(true);
-  const [mdViewMode, setMdViewMode] = useState<"html" | "code">("html");
+  const [showStoryboardMd, setShowStoryboardMd] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem("afas_ss_preview_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { show?: boolean };
+        if (typeof parsed.show === "boolean") return parsed.show;
+      }
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+  const [mdViewMode, setMdViewMode] = useState<"html" | "code">(() => {
+    try {
+      const raw = localStorage.getItem("afas_ss_preview_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { mode?: string };
+        if (parsed.mode === "html" || parsed.mode === "code") return parsed.mode;
+      }
+    } catch {
+      // ignore
+    }
+    return "html";
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "afas_ss_preview_v1",
+        JSON.stringify({ show: showStoryboardMd, mode: mdViewMode })
+      );
+    } catch {
+      // ignore
+    }
+  }, [showStoryboardMd, mdViewMode]);
   const [defaultDialogueLang, setDefaultDialogueLang] = useState<"en" | "bn" | "hi" | "multi">(
     (audience.storyLanguage as "en" | "bn" | "hi" | "multi") || "en"
   );
@@ -239,10 +271,63 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     shotDivisions[0]?.shotNumber || 0
   );
   const activeShot = shotDivisions.find((s) => s.shotNumber === selectedShotNumber);
-  const [activeSceneId, setActiveSceneId] = useState<string | null>(scenes[0]?.id || null);
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(() => {
+    try {
+      const saved = localStorage.getItem("afas_ss_active_shot_v1");
+      if (saved && scenes.some((s) => s.id === saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return scenes[0]?.id || null;
+  });
+  useEffect(() => {
+    try {
+      if (activeSceneId) localStorage.setItem("afas_ss_active_shot_v1", activeSceneId);
+    } catch {
+      // ignore
+    }
+  }, [activeSceneId]);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const storyboardPreviewRef = useRef<HTMLDivElement | null>(null);
-  const [collapsedSceneKeys, setCollapsedSceneKeys] = useState<Record<number, boolean>>({});
+  const hasSavedCollapsedScenesRef = useRef(false);
+  const [collapsedSceneKeys, setCollapsedSceneKeys] = useState<Record<number, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem("afas_ss_collapsed_scenes_v1");
+      if (raw) {
+        hasSavedCollapsedScenesRef.current = true;
+        return JSON.parse(raw) as Record<number, boolean>;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+  const [collapsedShotIds, setCollapsedShotIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem("afas_ss_collapsed_shots_v1");
+      if (raw) return JSON.parse(raw) as Record<string, boolean>;
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("afas_ss_collapsed_scenes_v1", JSON.stringify(collapsedSceneKeys));
+    } catch {
+      // ignore
+    }
+  }, [collapsedSceneKeys]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("afas_ss_collapsed_shots_v1", JSON.stringify(collapsedShotIds));
+    } catch {
+      // ignore
+    }
+  }, [collapsedShotIds]);
+  const toggleShotCollapsed = (id: string) => {
+    setCollapsedShotIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const [aiShotBusyId, setAiShotBusyId] = useState<string | null>(null);
 
   const bibleCharacterNames = useMemo(() => {
@@ -304,7 +389,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
   // Default collapse all except the first scene when there are many scenes
   const initCollapsedRef = useRef(false);
   useEffect(() => {
-    if (initCollapsedRef.current || groupedScenes.length <= 1) return;
+    if (initCollapsedRef.current || hasSavedCollapsedScenesRef.current || groupedScenes.length <= 1) return;
     initCollapsedRef.current = true;
     const next: Record<number, boolean> = {};
     groupedScenes.forEach((g, i) => {
@@ -312,6 +397,11 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     });
     setCollapsedSceneKeys(next);
   }, [groupedScenes]);
+
+  // Display-only scene-wise sequential shot numbering (preserves DB sceneNumber ID)
+  const shotLabelMap = useMemo(() => computeSceneShotLabels(scenes), [scenes]);
+  const formatShotLabel = (sc: StoryScene) =>
+    shotLabelMap[sc.id]?.label || `Scene ${sc.shotNumber || 1} · Shot ${sc.sceneNumber}`;
 
   // Sync active shot highlight & smooth scroll in right-hand Master Storyboard HTML preview
   useEffect(() => {
@@ -322,7 +412,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     });
     const activeSc = scenes.find((x) => x.id === activeSceneId);
     if (!activeSc) return;
-    const targetToken = `Shot ${activeSc.sceneNumber}:`;
+    const targetToken = `${shotLabelMap[activeSc.id]?.label || `Shot ${activeSc.sceneNumber}`}:`;
     const headings = Array.from(container.querySelectorAll("h3"));
     const match = headings.find((h) => (h.textContent || "").includes(targetToken));
     if (match) {
@@ -341,6 +431,15 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
       next[g.key] = collapsed;
     });
     setCollapsedSceneKeys(next);
+    if (!collapsed) {
+      setCollapsedShotIds({});
+    } else {
+      const nextShots: Record<string, boolean> = {};
+      scenes.forEach((sc) => {
+        nextShots[sc.id] = true;
+      });
+      setCollapsedShotIds(nextShots);
+    }
   };
 
   const addSceneToGroup = (groupKey: number) => {
@@ -382,7 +481,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
 
   const handleQuickAiShotAction = async (
     scene: StoryScene,
-    action: "polish_visual" | "suggest_camera" | "polish_dialogue" | "split_shot"
+    action: "polish_visual" | "suggest_title" | "suggest_camera" | "suggest_motion" | "polish_dialogue" | "split_shot"
   ) => {
     if (!activeProvider) {
       setErrorMsg(
@@ -393,10 +492,12 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
       return;
     }
     const labelMap: Record<typeof action, { bn: string; en: string }> = {
-      polish_visual: { bn: `শট ${scene.sceneNumber}-এর Visual Prompt`, en: `Visual Prompt of Shot ${scene.sceneNumber}` },
-      suggest_camera: { bn: `শট ${scene.sceneNumber}-এর Camera Move`, en: `Camera Move of Shot ${scene.sceneNumber}` },
-      polish_dialogue: { bn: `শট ${scene.sceneNumber}-এর ডায়লগ`, en: `Dialogue of Shot ${scene.sceneNumber}` },
-      split_shot: { bn: `শট ${scene.sceneNumber}-কে ২টি সাব-শটে ভাগ করা`, en: `Splitting Shot ${scene.sceneNumber} into 2 sub-shots` },
+      suggest_title: { bn: `${formatShotLabel(scene)}-এর শট টাইটেল`, en: `Shot Title of ${formatShotLabel(scene)}` },
+      polish_visual: { bn: `${formatShotLabel(scene)}-এর Visual Prompt`, en: `Visual Prompt of ${formatShotLabel(scene)}` },
+      suggest_camera: { bn: `${formatShotLabel(scene)}-এর Camera Move`, en: `Camera Move of ${formatShotLabel(scene)}` },
+      suggest_motion: { bn: `${formatShotLabel(scene)}-এর Character Motion`, en: `Character Motion of ${formatShotLabel(scene)}` },
+      polish_dialogue: { bn: `${formatShotLabel(scene)}-এর ডায়লগ`, en: `Dialogue of ${formatShotLabel(scene)}` },
+      split_shot: { bn: `${formatShotLabel(scene)}-কে ২টি সাব-শটে ভাগ করা`, en: `Splitting ${formatShotLabel(scene)} into 2 sub-shots` },
     };
     const ok = await confirmOverwrite(true, {
       language,
@@ -436,16 +537,37 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
       )
       .join(" ; ");
 
+    // Neighbor-aware scene continuity: inspect Previous & Next shots + Production Bible Environment lock
+    const orderedForCtx = sortScenesByParentGroup(scenes);
+    const orderedIdx = orderedForCtx.findIndex((s) => s.id === scene.id);
+    const prevShot = orderedIdx > 0 ? orderedForCtx[orderedIdx - 1] : undefined;
+    const nextShot = orderedIdx >= 0 && orderedIdx < orderedForCtx.length - 1 ? orderedForCtx[orderedIdx + 1] : undefined;
+    const sameScenePrev = prevShot && prevShot.shotNumber === scene.shotNumber;
+    const sameSceneNext = nextShot && nextShot.shotNumber === scene.shotNumber;
+    const locLower = (scene.location || "").toLowerCase();
+    const matchedEnv = (audience.environmentCards || []).find((env) => {
+      const en = (env.name || "").trim().toLowerCase();
+      return en && (locLower.includes(en) || en.includes(locLower));
+    });
+    const envLockText = matchedEnv
+      ? [matchedEnv.name, matchedEnv.timeOfDay, matchedEnv.weatherMood, matchedEnv.lightingDetails].filter(Boolean).join(" | ")
+      : "";
+    const formatNeighbor = (nb: StoryScene, tag: string) =>
+      `${tag} [${formatShotLabel(nb)}]: Title="${nb.title}" | Location="${nb.location}" | Camera="${nb.cameraMove}"${nb.characterMotion ? ` | Motion="${nb.characterMotion}"` : ""} | Visual="${(nb.visualPrompt || "").slice(0, 220)}"`;
+
     // Story-first context WITHOUT stale old visualPrompt so AI builds fresh visuals from real scene anchors
     const storyFirstCtx = [
       parentDiv ? `Parent Scene Title: SCENE ${parentDiv.shotNumber} — ${parentDiv.act}` : (scene.shotNumber ? `Parent Scene: SCENE ${scene.shotNumber}` : ""),
       parentDiv?.beat ? `Scene Story Beat: ${parentDiv.beat}` : "",
-      `Shot Title: ${scene.title}`,
+      `Current Shot: ${formatShotLabel(scene)} — ${scene.title}`,
       `Location / Setting: ${scene.location}`,
+      envLockText ? `Scene Environment & Lighting Lock (Production Bible): ${envLockText}` : "",
       `Camera Move: ${scene.cameraMove}`,
       scene.characterMotion ? `Character Motion / Acting: ${scene.characterMotion}` : "",
-      matchedChars ? `Character Sheet: ${matchedChars}` : "",
+      matchedChars ? `Character Sheet (LOCK appearance & wardrobe): ${matchedChars}` : "",
       dialogueSummary ? `Dialogue, Emotions & Character Actions: ${dialogueSummary}` : "",
+      prevShot ? formatNeighbor(prevShot, sameScenePrev ? "Previous Shot (SAME SCENE — match continuity FROM this frame)" : "Previous Shot (preceding scene transition)") : "",
+      nextShot ? formatNeighbor(nextShot, sameSceneNext ? "Next Shot (SAME SCENE — smoothly lead INTO this frame)" : "Next Shot (upcoming scene transition)") : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -454,11 +576,30 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
 
     try {
       const worldDirective = buildWorldEnvironmentDirective(storyFirstCtx);
-      if (action === "polish_visual") {
+      if (action === "suggest_title") {
         const res = await generateWithLlm(
           activeProvider,
           [
-            "You are a Hollywood film cinematographer. Generate a brand-new, concrete visual prompt strictly from the provided Parent Scene Title, Shot Title, Location, Character Sheet, Camera Move, Character Motion / Acting, and Dialogue, Emotions & Character Actions. Ignore any generic placeholder phrasing. Depict the EXACT body posture/motion (e.g. walking, sitting, reclining on couch, half-lying on bed, fighting, running, jumping, talking gestures), exact setting/architecture scale, facial expressions, lighting, framing, and mood matching the dialogue flow and scene title. Output ONLY 1 rich English prompt paragraph (no quotes, no markdown, no intro).",
+            "You are a film director and script supervisor. Create a crisp, accurate, cinematic shot title (3-7 words, pure ENGLISH) that reflects the exact framing/camera move, key subject, and action beat of this shot based on Parent Scene Title, Location, Camera Move, Character Motion, Dialogue & Emotions, and Previous/Next Shots (for smooth scene progression). Example: 'Close-Up Reaction: Quiet Realization' or 'Wide Establishing: Evening Rain Street'. Return ONLY the title text. No quotes, no prefix like 'Shot 1:', no extra commentary.",
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          storyFirstCtx
+        );
+        const cleanTitle = res.text
+          .trim()
+          .replace(/^["']|["']$/g, "")
+          .replace(/^(?:Scene\s+\d+\s*[·\-:]\s*)?(?:Shot\s+\d+\s*[:\-–—]\s*)?/i, "")
+          .trim()
+          .slice(0, 80);
+        if (cleanTitle) updateScene(scene.id, { title: cleanTitle });
+        setProcessStatus({ phase: "ready", message: `Updated Shot Title for ${formatShotLabel(scene)}.` });
+      } else if (action === "polish_visual") {
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a Hollywood film cinematographer and continuity supervisor. Generate a brand-new, concrete visual prompt strictly from the provided Parent Scene Title, Current Shot, Location, Environment & Lighting Lock, Character Sheet, Camera Move, Character Motion / Acting, Dialogue, Emotions & Character Actions, and Previous/Next Shots. STRICT CONTINUITY RULE: Maintain seamless visual consistency across the entire scene — lock exact character faces, age, hair, wardrobe, props, room/architecture layout, time of day, lighting direction, color grade, and screen direction with the Previous Shot and smoothly lead into the Next Shot with ZERO jarring jumps (unless the Location or Scene Beat explicitly changes). Depict the exact body posture/motion, facial expression, lighting, framing, and mood. Output ONLY 1 rich English prompt paragraph (no quotes, no markdown, no intro).",
             worldDirective,
           ]
             .filter(Boolean)
@@ -471,7 +612,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
         const res = await generateWithLlm(
           activeProvider,
           [
-            "You are a Hollywood film director. Choose the single best camera movement strictly based on the Parent Scene Title, Shot Title, Location, and Dialogue & Emotions. If the scene describes a building, office exterior, city, street, crowd, or large-scale action, strongly prefer exterior/wide/aerial/crane/tracking moves (e.g. 'Aerial Drone Flyover', 'Building Facade Tilt-Up', 'City Skyline Reveal', 'Crane Sweep Descent', 'Car Chase Low-Angle Track', 'Exterior-to-Interior Push-In', 'Street-Level Tracking Wide'). Return ONLY a short camera movement name (3-6 words). No extra text.",
+            "You are a Hollywood film director and continuity supervisor. Choose the single best camera movement strictly based on the Parent Scene Title, Shot Title, Location, Dialogue & Emotions, and Previous/Next Shots (vary framing smoothly without jarring axis flips or jumping from extreme close-up to unrelated wide unless motivated). If the scene describes a building, office exterior, city, street, crowd, or large-scale action, strongly prefer exterior/wide/aerial/crane/tracking moves (e.g. 'Aerial Drone Flyover', 'Building Facade Tilt-Up', 'City Skyline Reveal', 'Crane Sweep Descent', 'Car Chase Low-Angle Track', 'Exterior-to-Interior Push-In', 'Street-Level Tracking Wide'). Return ONLY a short camera movement name (3-6 words). No extra text.",
             worldDirective,
           ]
             .filter(Boolean)
@@ -479,11 +620,26 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           storyFirstCtx
         );
         updateScene(scene.id, { cameraMove: res.text.trim().replace(/^["']|["']$/g, "").slice(0, 60) });
-        setProcessStatus({ phase: "ready", message: `Updated Camera Move for Shot ${scene.sceneNumber}.` });
+        setProcessStatus({ phase: "ready", message: `Updated Camera Move for ${formatShotLabel(scene)}.` });
+      } else if (action === "suggest_motion") {
+        const res = await generateWithLlm(
+          activeProvider,
+          [
+            "You are a film director, acting coach, and continuity supervisor. Describe the single clearest physical character motion, posture, blocking, and acting state for this shot strictly based on the Parent Scene Title, Shot Title, Location, Camera Move, Character Sheet, Dialogue & Emotions, and Previous/Next Shots. STRICT CONTINUITY: Continue naturally from the Previous Shot's posture/position and smoothly lead toward the Next Shot (no sudden teleporting or unexplained pose resets). Return ONLY one concise ENGLISH acting/motion phrase (6-18 words). No quotes, no extra commentary.",
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          storyFirstCtx
+        );
+        updateScene(scene.id, {
+          characterMotion: res.text.trim().replace(/^["']|["']$/g, "").slice(0, 140),
+        });
+        setProcessStatus({ phase: "ready", message: `Updated Character Motion for ${formatShotLabel(scene)}.` });
       } else if (action === "polish_dialogue") {
         const res = await generateWithLlm(
           activeProvider,
-          `You are a screenwriter. Rewrite the dialogue lines naturally & emotionally STRICTLY in ${dlgLang}. Return ONLY a JSON array: [{"speaker":"...","emotion":"...","text":"..."}]`,
+          `You are a screenwriter and acting director. Rewrite the dialogue lines naturally & emotionally STRICTLY in ${dlgLang}, and provide concise physical acting/motion for each line in "action" (English, e.g. "leans forward anxiously, gripping cup" or "turns away toward window"). Return ONLY a JSON array: [{"speaker":"...","emotion":"...","action":"...","text":"..."}]`,
           ctx
         );
         const match = res.text.match(/\[[\s\S]*\]/);
@@ -496,17 +652,25 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                 id: `dl-${stamp}-${i}`,
                 speaker: String(d.speaker || scene.dialogues[i]?.speaker || "Lead"),
                 emotion: String(d.emotion || "Natural"),
+                action: String(d.action || d.motion || d.acting || scene.dialogues[i]?.action || "").trim() || undefined,
                 language: defaultDialogueLang,
                 text: String(d.text || ""),
               })),
             });
           }
         }
-        setProcessStatus({ phase: "ready", message: `Polished dialogue for Shot ${scene.sceneNumber}.` });
+        setProcessStatus({ phase: "ready", message: `Polished dialogue & acting cues for Shot ${scene.sceneNumber}.` });
       } else if (action === "split_shot") {
         const res = await generateWithLlm(
           activeProvider,
-          `You are a film director. Split this shot into 2 sequential shorter camera sub-shots (e.g. Wide/Medium then Close-Up Reaction). Keep dialogue STRICTLY in ${dlgLang} and visualPrompt in pure ENGLISH. Return ONLY JSON array: [{"title":"...","cameraMove":"...","visualPrompt":"...","durationSec":4,"dialogues":[{"speaker":"...","emotion":"...","text":"..."}]}]`,
+          [
+            `You are a film director, cinematographer, and continuity supervisor. Split this shot into 2 sequential shorter camera sub-shots (e.g. Wide/Medium then Close-Up Reaction) with STRICT visual continuity (exact same wardrobe, hair, lighting, color grade, room layout, props, and progressive character motion from sub-shot 1 → sub-shot 2, aligned with Previous/Next Shots). Keep dialogue text STRICTLY in ${dlgLang}, and keep visualPrompt, cameraMove, characterMotion, and dialogue action in pure ENGLISH.`,
+            `Include concrete Hollywood cameraMove, shot-level physical characterMotion (posture/blocking/acting), and per-line dialogue action (gesture/expression while speaking).`,
+            `Return ONLY JSON array: [{"title":"...","cameraMove":"...","characterMotion":"...","visualPrompt":"...","durationSec":4,"dialogues":[{"speaker":"...","emotion":"...","action":"...","text":"..."}]}]`,
+            worldDirective,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
           ctx
         );
         const match = res.text.match(/\[[\s\S]*\]/);
@@ -521,6 +685,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
             title: String(item.title || `${scene.title} (${i + 1})`),
             location: scene.location,
             cameraMove: String(item.cameraMove || "Slow Dolly Push-In"),
+            characterMotion: String(item.characterMotion || item.motion || item.acting || scene.characterMotion || "").trim() || undefined,
             visualPrompt: String(item.visualPrompt || scene.visualPrompt),
             durationSec: Math.max(2, Number(item.durationSec) || Math.max(3, Math.round(scene.durationSec / 2))),
             dialogues: Array.isArray(item.dialogues) && item.dialogues.length > 0
@@ -528,6 +693,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                   id: `dl-${stamp}-${i}-${j}`,
                   speaker: String(d.speaker || "Lead"),
                   emotion: String(d.emotion || "Natural"),
+                  action: String(d.action || d.motion || d.acting || "").trim() || undefined,
                   language: defaultDialogueLang,
                   text: String(d.text || ""),
                 }))
@@ -816,6 +982,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                   id: `dl-${stamp}-${idx}-${dIdx}`,
                   speaker: String(d.speaker || "Narrator").trim(),
                   emotion: String(d.emotion || "Natural").trim(),
+                  action: String(d.action || d.motion || d.acting || "").trim() || undefined,
                   language: defaultDialogueLang,
                   text: String(d.text || d.line || "").trim(),
                 }))
@@ -828,6 +995,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                 title: String(sc.title || `Shot ${startNum + idx}`).trim(),
                 location: String(sc.location || fallbackLocation).trim(),
                 cameraMove: String(sc.cameraMove || sc.camera || fallbackCamera).trim(),
+                characterMotion: String(sc.characterMotion || sc.motion || sc.acting || "").trim() || undefined,
                 visualPrompt: String(sc.visualPrompt || sc.visual || sc.description || "").trim() || "Cinematic composition, dramatic lighting.",
                 durationSec: Math.max(3, Math.min(30, Number(sc.durationSec || sc.duration || fallbackDur) || fallbackDur)),
                 dialogues:
@@ -870,8 +1038,9 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
         title = `Shot ${startNum + idx}: ${shotCtx.act}`;
       }
 
-      const visMatch = block.match(/\*{0,2}VISUAL\s*PROMPT\*{0,2}\s*:?\s*([^\n]+(?:\n(?!\*{0,2}(?:CAMERA|DIALOGUE|LOCATION|SOUND|---))[^\n]+)*)/i);
+      const visMatch = block.match(/\*{0,2}VISUAL\s*PROMPT\*{0,2}\s*:?\s*([^\n]+(?:\n(?!\*{0,2}(?:CAMERA|CHARACTER\s*MOTION|MOTION|ACTING|DIALOGUE|LOCATION|SOUND|---))[^\n]+)*)/i);
       const camMatch = block.match(/\*{0,2}CAMERA\s*(?:MOVE)?\*{0,2}\s*:?\s*([^\n]+)/i);
+      const motionMatch = block.match(/\*{0,2}(?:CHARACTER\s*MOTION|MOTION|ACTING|POSE)\*{0,2}\s*:?\s*([^\n]+)/i);
       const locMatch = block.match(/\*{0,2}LOCATION\*{0,2}\s*:?\s*([^\n]+)/i);
 
       const dialogues: StoryScene["dialogues"] = [];
@@ -882,7 +1051,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
           inDialogue = true;
           continue;
         }
-        if (/^(VISUAL PROMPT|CAMERA MOVE|LOCATION|---|###)/i.test(cleanLn)) {
+        if (/^(VISUAL PROMPT|CAMERA MOVE|CHARACTER MOTION|MOTION|ACTING|LOCATION|---|###)/i.test(cleanLn)) {
           if (inDialogue && /^---$/.test(cleanLn)) inDialogue = false;
           continue;
         }
@@ -915,6 +1084,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
         title: title.slice(0, 80),
         location: locMatch ? locMatch[1].replace(/\*\*/g, "").trim() : fallbackLocation,
         cameraMove: camMatch ? camMatch[1].replace(/\*\*/g, "").trim() : fallbackCamera,
+        characterMotion: motionMatch ? motionMatch[1].replace(/\*\*/g, "").trim() || undefined : undefined,
         visualPrompt,
         durationSec: fallbackDur,
         dialogues:
@@ -948,13 +1118,42 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
         ? `Target Scene: Scene ${activeShot.shotNumber} (${activeShot.act}, ${activeShot.timecode}, ${activeShot.durationSec}s, Planned Camera Mix: ${activeShot.camera}, Story Beat: ${activeShot.beat}). Break this Scene into ${Math.max(2, activeShot.suggestedScenes || 3)} distinct camera SHOTS (e.g. Wide Establishing, Pan to Characters, Close-Up Face, Reaction Shot, Detail Insert).`
         : "Break the storyline into 3 to 5 distinct sequential camera SHOTS (Wide Establishing, Camera Pan, Character Close-Up, Reaction Shot) with natural dialogue.";
 
+      const orderedExisting = sortScenesByParentGroup(scenes);
+      const lastExistingShot = activeShot
+        ? [...orderedExisting].reverse().find((s) => (s.shotNumber || 0) <= activeShot.shotNumber)
+        : orderedExisting[orderedExisting.length - 1];
+      const charBibleLock = (audience.characterCards || [])
+        .map((c) => [c.name, c.ageBuild, c.wardrobe, c.visualSignature].filter(Boolean).join(", "))
+        .filter(Boolean)
+        .join(" | ");
+      const envBibleLock = (audience.environmentCards || [])
+        .map((e) => [e.name, e.timeOfDay, e.weatherMood, e.lightingDetails].filter(Boolean).join(", "))
+        .filter(Boolean)
+        .join(" | ");
+      const continuityContract = [
+        "SCENE-WIDE CONTINUITY CONTRACT (CRITICAL): All shots in this sequence MUST feel like one continuous movie scene with ZERO jarring jumps. Lock consistent (a) character face, age, hair & wardrobe, (b) exact room/exterior architecture & props, (c) time of day, weather, lighting direction & color grade, and (d) cinematic lens/film look across every shot's visualPrompt. Each shot's cameraMove and characterMotion MUST progress smoothly from the previous shot (matched screen direction, posture handoff, eyeline match, no teleporting).",
+        charBibleLock ? `Character Appearance Lock: ${charBibleLock}` : "",
+        envBibleLock ? `Environment & Lighting Lock: ${envBibleLock}` : "",
+        lastExistingShot
+          ? `Previous Shot Anchor (continue smoothly FROM): [${formatShotLabel(lastExistingShot)}] ${lastExistingShot.title} | Location: ${lastExistingShot.location} | Camera: ${lastExistingShot.cameraMove}${lastExistingShot.characterMotion ? ` | Motion: ${lastExistingShot.characterMotion}` : ""} | Visual: ${(lastExistingShot.visualPrompt || "").slice(0, 200)}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      const worldDirective = buildWorldEnvironmentDirective(`${shotContextLine}\n${promptInput}`);
       const systemPrompt = [
-        "You are a film director, cinematographer, and screenwriter.",
+        "You are a film director, cinematographer, continuity supervisor, and screenwriter.",
         "Return ONLY a valid JSON array of SHOT objects belonging to the target SCENE. No markdown fences, no commentary, no intro text.",
-        `Write all dialogue text in ${langLabel}.`,
-        'Schema: [{"title": "Shot title (e.g. Wide Rain Establishing / Close-Up Reaction)", "location": "Consistent scene setting", "cameraMove": "Wide Establishing / Slow Pan / Close-Up / Over-the-Shoulder", "visualPrompt": "Detailed English visual prompt for AI keyframe & video generation", "durationSec": 4, "dialogues": [{"speaker": "Character Name", "emotion": "Natural/Tense/Whispered", "text": "Spoken dialogue line"}]}]',
+        `Write all dialogue "text" strictly in ${langLabel}. Keep "cameraMove", "characterMotion", dialogue "action", and "visualPrompt" in concise, vivid ENGLISH.`,
+        "Every shot MUST specify: (1) a concrete Hollywood cameraMove (e.g. Drone Aerial Reveal, Slow Dolly Push-In, Tracking Follow, Over-the-Shoulder (OTS), Whip Pan, Steadicam Walk-and-Talk, Rack Focus), (2) physical shot-level characterMotion (posture, movement, blocking, or acting state), and (3) per-line dialogue action (gesture, facial expression, or physical beat while speaking).",
+        continuityContract,
+        'Schema: [{"title": "Shot title (e.g. Wide Rain Establishing / Close-Up Reaction)", "location": "Consistent scene setting", "cameraMove": "Specific Hollywood camera move", "characterMotion": "Physical posture, movement, or acting beat for this shot", "visualPrompt": "Detailed English visual prompt for AI keyframe & video generation", "durationSec": 4, "dialogues": [{"speaker": "Character Name", "emotion": "Natural/Tense/Whispered", "action": "Physical acting/gesture while speaking this line", "text": "Spoken dialogue line"}]}]',
         shotContextLine,
-      ].join(" ");
+        worldDirective,
+      ]
+        .filter(Boolean)
+        .join(" ");
 
       setProcessStatus({
         phase: "working",
@@ -975,7 +1174,7 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
         activeShot,
         scenes.length + 1
       );
-      onChangeScenes([...scenes, ...createdScenes]);
+      onChangeScenes(sortScenesByParentGroup([...scenes, ...createdScenes]));
   
       setProcessStatus({
         phase: "ready",
@@ -1045,8 +1244,8 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
     if (!target) return;
     const ok = await confirmOverwrite(true, {
       language,
-      bnLabel: `শট ${target.sceneNumber} (${target.title})`,
-      enLabel: `Shot ${target.sceneNumber} (${target.title})`,
+      bnLabel: `${formatShotLabel(target)} (${target.title})`,
+      enLabel: `${formatShotLabel(target)} (${target.title})`,
       bnHint: "না/বাতিল চাপলে এই শটটি ডিলিট হবে না।",
       enHint: "Click Cancel to keep this shot.",
       danger: true,
@@ -1125,8 +1324,8 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
       `# ${audience.productName || "Untitled Film"} — Script`,
       `Brand: ${audience.brandName || "N/A"} | Audience: ${audience.targetAudience || "N/A"} | Tone: ${audience.tone}`,
       "",
-      ...scenes.flatMap((s) => [
-        `## Shot ${s.sceneNumber}: ${s.title} (${s.durationSec}s)`,
+      ...sortScenesByParentGroup(scenes).flatMap((s) => [
+        `## ${formatShotLabel(s)}: ${s.title} (${s.durationSec}s)`,
         `- **Location:** ${s.location}`,
         `- **Camera:** ${s.cameraMove}`,
         `- **Visual Prompt:** ${s.visualPrompt}`,
@@ -1620,9 +1819,11 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                   {/* Group Body */}
                   {!isCollapsed && (
                     <div className="space-y-3 p-3">
-                      {group.items.map(({ scene, idx }) => {
+                      {group.items.map(({ scene, idx }, localIdx) => {
+                        const localShotNum = shotLabelMap[scene.id]?.localShotNum ?? localIdx + 1;
                         const isActive = activeSceneId === scene.id;
                         const isAiBusy = aiShotBusyId === scene.id;
+                        const isShotCollapsed = Boolean(collapsedShotIds[scene.id]);
                         return (
                           <div
                             key={scene.id}
@@ -1638,16 +1839,36 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                             }`}
                           >
                             {/* Shot Header — Clean, zero overflow */}
-                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className={`${isShotCollapsed ? "" : "mb-3"} flex flex-wrap items-center justify-between gap-2`}>
                               <div className="flex min-w-0 flex-1 items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleShotCollapsed(scene.id);
+                                  }}
+                                  className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-teal-300"
+                                  title={
+                                    isShotCollapsed
+                                      ? language === "bn" ? "শট খুলুন" : "Expand shot"
+                                      : language === "bn" ? "শট ছোট করুন" : "Collapse shot"
+                                  }
+                                >
+                                  {isShotCollapsed ? (
+                                    <ChevronRight className="h-4 w-4" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4" />
+                                  )}
+                                </button>
                                 <span
+                                  title={`Scene ${group.key > 0 ? group.key : 1} · Shot ${localShotNum} (ID #${scene.sceneNumber})`}
                                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
                                     isActive
                                       ? "bg-teal-500 text-slate-950"
                                       : "bg-teal-500/15 text-teal-300"
                                   }`}
                                 >
-                                  {scene.sceneNumber}
+                                  {localShotNum}
                                 </span>
                                 {isActive && (
                                   <span className="shrink-0 rounded bg-teal-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-teal-300">
@@ -1736,6 +1957,8 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                               </div>
                             </div>
 
+                            {!isShotCollapsed && (
+                              <>
                             {/* Row 1: Location | Compact AI Quick Actions */}
                             <div className="grid gap-3 sm:grid-cols-12">
                               <div className="min-w-0 sm:col-span-7">
@@ -1762,8 +1985,10 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                   onChange={(e) => {
                                     const val = e.target.value as
                                       | ""
+                                      | "suggest_title"
                                       | "polish_visual"
                                       | "suggest_camera"
+                                      | "suggest_motion"
                                       | "polish_dialogue"
                                       | "split_shot";
                                     if (!val) return;
@@ -1774,11 +1999,17 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                   title={language === "bn" ? "কুইক AI অ্যাকশন" : "Quick AI Action"}
                                 >
                                   <option value="">{isAiBusy ? "AI Working..." : "✨ AI Assistant..."}</option>
+                                  <option value="suggest_title">
+                                    {language === "bn" ? "Shot Title আপডেট (AI)" : "Update Shot Title (AI)"}
+                                  </option>
                                   <option value="polish_visual">
                                     {language === "bn" ? "Visual Prompt (EN) ঠিক করুন" : "Polish Visual Prompt (EN)"}
                                   </option>
                                   <option value="suggest_camera">
                                     {language === "bn" ? "Camera Move সাজেস্ট" : "Suggest Camera Move"}
+                                  </option>
+                                  <option value="suggest_motion">
+                                    {language === "bn" ? "Character Motion সাজেস্ট" : "Suggest Character Motion"}
                                   </option>
                                   <option value="polish_dialogue">
                                     {language === "bn" ? "ডায়লগ সুন্দর করুন" : "Polish Dialogue"}
@@ -2010,13 +2241,13 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                         : "Character motion / acting during this line (dropdown or manual)"
                                     }
                                   />
-                                  <input
-                                    type="text"
+                                  <textarea
+                                    rows={2}
                                     value={line.text}
                                     onChange={(e) =>
                                       updateDialogue(scene.id, line.id, "text", e.target.value)
                                     }
-                                    className="w-full min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-11"
+                                    className="min-h-[40px] w-full min-w-0 resize-y rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs leading-relaxed text-slate-100 focus:border-teal-500/70 focus:outline-none sm:col-span-11"
                                     placeholder={
                                       (line.language || defaultDialogueLang) === "bn"
                                         ? "বাংলা সংলাপ লিখুন..."
@@ -2024,11 +2255,16 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                         ? "हिंदी संवाद लिखें..."
                                         : "Dialogue line..."
                                     }
+                                    title={
+                                      language === "bn"
+                                        ? "নিচের কোণা টেনে বড় বা ছোট করুন"
+                                        : "Drag bottom corner to resize"
+                                    }
                                   />
                                   <button
                                     type="button"
                                     onClick={() => void removeDialogue(scene.id, line.id)}
-                                    className="flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 sm:col-span-1"
+                                    className="mt-1.5 flex items-center justify-center self-start rounded-lg text-slate-500 hover:text-rose-400 sm:col-span-1"
                                     title={language === "bn" ? "লাইন ডিলিট করুন" : "Remove line"}
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -2036,6 +2272,8 @@ export const StoryStudioView: React.FC<StoryStudioViewProps> = ({
                                 </div>
                               ))}
                             </div>
+                              </>
+                            )}
                           </div>
                         );
                       })}
