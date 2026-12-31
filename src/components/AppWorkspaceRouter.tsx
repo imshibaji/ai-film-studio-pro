@@ -114,6 +114,7 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               onChange={setAudience}
               onNavigate={setActiveTab}
               onGenerateStoryIdea={handleGenerateStoryIdeaFromAudience}
+              activeProjectPath={activeProjectPath}
               language={language}
             />
           )}

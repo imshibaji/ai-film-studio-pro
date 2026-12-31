@@ -1,5 +1,5 @@
 import React from "react";
-import { Loader2, Send, Sparkles, Trash2 } from "lucide-react";
+import { Loader2, RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
 import { Language, StudioTab } from "../../types/studio";
 import {
   ReferenceItem,
@@ -12,8 +12,11 @@ interface ReferenceInspectorPaneProps {
   language: Language;
   item: ReferenceItem | null;
   analyzing: boolean;
+  directLiteralMode?: boolean;
+  onToggleDirectLiteralMode?: (next: boolean) => void;
   onUpdateItem: (patch: Partial<ReferenceItem>) => void;
   onAnalyzeItem: () => void;
+  onClearAnalysis?: () => void;
   onDeleteItem: () => void;
   onNavigateStudio: (tab: StudioTab) => void;
 }
@@ -22,8 +25,11 @@ export const ReferenceInspectorPane: React.FC<ReferenceInspectorPaneProps> = ({
   language,
   item,
   analyzing,
+  directLiteralMode = true,
+  onToggleDirectLiteralMode,
   onUpdateItem,
   onAnalyzeItem,
+  onClearAnalysis,
   onDeleteItem,
   onNavigateStudio,
 }) => {
@@ -132,6 +138,27 @@ export const ReferenceInspectorPane: React.FC<ReferenceInspectorPaneProps> = ({
           />
         </label>
 
+        {onToggleDirectLiteralMode && (
+          <label
+            className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[10.5px] font-semibold text-amber-200"
+            title={
+              bn
+                ? "লোকাল আনসেন্সরড Vision মডেলের জন্য আসল পিক্সেল পাঠিয়ে কোনো ঘুরিয়ে-ফিরিয়ে না বলে সরাসরি (literal) বিশ্লেষণ ও প্রম্পট তৈরি করে।"
+                : "Sends real image pixels to local uncensored vision models and requests exact, direct literal descriptions without softening."
+            }
+          >
+            <span className="truncate">
+              {bn ? "ডিরেক্ট লিটারাল (আনফিল্টার্ড)" : "Direct Literal (Unfiltered)"}
+            </span>
+            <input
+              type="checkbox"
+              checked={directLiteralMode}
+              onChange={(e) => onToggleDirectLiteralMode(e.target.checked)}
+              className="h-3.5 w-3.5 shrink-0 accent-amber-500"
+            />
+          </label>
+        )}
+
         {/* Analyze + Compact Detailed Report Buttons (Side by Side) */}
         <div className="flex items-center gap-1.5">
           <button
@@ -158,6 +185,16 @@ export const ReferenceInspectorPane: React.FC<ReferenceInspectorPaneProps> = ({
           >
             {bn ? "রিপোর্ট ↓" : "Report ↓"}
           </button>
+          {item.analysis && onClearAnalysis && (
+            <button
+              type="button"
+              onClick={onClearAnalysis}
+              title={bn ? "শুধু অ্যানালাইসিস ক্লিন করুন (ফাইল মুছবে না)" : "Clear this item's analysis (keeps file safe)"}
+              className="flex shrink-0 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-amber-300 hover:bg-amber-500/20"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Analysis Output */}

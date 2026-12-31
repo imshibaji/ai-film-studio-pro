@@ -108,6 +108,19 @@ export function isStructuralChange(
     return true;
   }
 
+  if (
+    getIdsSig(prev.audience.characterCards ?? []) !== getIdsSig(next.audience.characterCards ?? []) ||
+    getIdsSig(prev.audience.environmentCards ?? []) !== getIdsSig(next.audience.environmentCards ?? []) ||
+    getIdsSig(prev.audience.propCards ?? []) !== getIdsSig(next.audience.propCards ?? []) ||
+    getIdsSig(prev.audience.plotBeats ?? []) !== getIdsSig(next.audience.plotBeats ?? []) ||
+    prev.audience.productName !== next.audience.productName ||
+    prev.audience.storyOverview !== next.audience.storyOverview ||
+    prev.audience.tone !== next.audience.tone ||
+    prev.audience.environment !== next.audience.environment
+  ) {
+    return true;
+  }
+
   return false;
 }
 

@@ -1177,3 +1177,30 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
 ### v1.2.67
 - Fixed TypeScript error `TS2322` in `src/components/VideoStudioView.tsx:832` where `audience?: AudienceProfile` was passed to `VideoStudioMotionTransferPanel` whose prop required non-optional `AudienceProfile`.
 - Updated `VideoStudioMotionTransferPanelProps.audience` to optional (`AudienceProfile | undefined`) with safe optional chaining (`audience?.characterCards || []`).
+
+### v1.2.68
+- Added **Staging Draft → Side-by-Side Diff Review → Explicit Approve & Merge** workflow (`ConceptDiffReviewModal.tsx` & `PendingConceptDraftBanner.tsx`) between `Reference Analyzer` and `Film Concept`:
+  - Generated concepts remain in `09_references/film_concept_from_refs.json` as a safe pending draft until explicitly reviewed and approved.
+  - Per-field diff (`NEW` / `CHANGED` / `SAME`), inline editing, and per-item `Add New / Update / Skip` controls for Characters, Environments, and Hero Props.
+  - Live change summary, `Save Draft (Merge Later)`, in-app `Discard` confirmation (no `window.confirm()`), and `Approve & Merge Selected` confirmation gate.
+  - Added header `View Concept ↓` shortcut + auto-scroll inside `ReferenceAnalyzerView`.
+- Strengthened **Global Safe Undo / Redo** (`src/utils/undoHistory.ts`): added `audience.characterCards`, `audience.environmentCards`, `audience.propCards`, `audience.plotBeats`, and core Film Concept field diffs to `isStructuralChange` so merges and edits commit immediately with 0ms delay and can always be reversed/reapplied via Header Undo/Redo or `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl+Y`.
+
+### v1.2.69
+- Added **Multimodal Vision Support** in `src/utils/llm.ts` (`LlmRequestOptions.imageDataUrls`) and `src/utils/referenceAnalyzer.ts` (`loadReferenceImageDataUrls`):
+  - Image references and up to 3 extracted/snapshot video keyframes are resized to compact JPEG data URLs and sent directly to local OpenAI-compatible vision endpoints (LM Studio, Ollama, llama.cpp) and Gemini REST API.
+  - Includes automatic graceful text-only retry if a selected text-only model returns HTTP 400/415/422 for image payloads.
+- Added persisted **`Direct Literal (Unfiltered)`** toggle (`afas_ref_direct_literal_mode_v1`, default ON for local vision workflows) in `ReferenceInspectorPane.tsx`:
+  - Instructs local uncensored models to report visible content directly and literally without euphemisms, softening, or rewriting, preserving verbatim terms across `detailedReport`, `subjectDetails`, `englishPromptTokens`, `keywords`, `characterLookDraft`, and `studioBriefs` (`imageGen`, `audioGen`, `videoGen`).
+  - Note: Cloud APIs continue to enforce their own server-side safety policies regardless of app-side prompts.
+
+### v1.2.70
+- Fixed remaining `JSON Parse error: Unable to parse JSON string` crash in `Reference Analyzer` (`Generate Film Concept` & truncated local vision outputs):
+  - `src/utils/llm.ts`: Enhanced `extractJsonObject` to close dangling unclosed string quotes before `autoCloseBrackets`, and added zero-RegExp `grabJsonStringField` / `grabJsonStringArray` fallback helpers.
+  - `src/utils/referenceAnalyzer.ts`: Raised `generateConceptFromReferences` `maxTokens` from `2400` to `4096` and wrapped `extractJsonObject` in a resilient zero-RegExp fallback parser so malformed/truncated local LLM outputs never crash the UI.
+
+### v1.2.71
+- Added **Clean, Reset & Reversible Undo/Redo** inside `Reference Analyzer` (`ReferenceResetModal.tsx`, `ReferenceInspectorPane.tsx`, `ReferenceAnalyzerView.tsx`):
+  - Local `refPast` / `refFuture` history stack (up to 20 snapshots) automatically captures state before every single analyze, batch analyze, clear, or reset.
+  - Compact toolbar **`Undo` / `Redo` / `Reset`** controls plus per-item **`Clear`** (`RotateCcw`) button beside `Report ↓`.
+  - WKWebView-safe `ReferenceResetModal` lets users safely clear the selected item's analysis, reset all analysis reports, or clear the synthesized concept draft — without deleting uploaded image/video/text files.

@@ -5,6 +5,9 @@ import {
   ClipboardCopy,
   Layers,
   Loader2,
+  Redo2,
+  RotateCcw,
+  Undo2,
   Sparkles,
   Wand2,
 } from "lucide-react";
@@ -36,6 +39,8 @@ import {
 import { copyFileToDir, deleteDiskPath, extractPdfText, isDirectoryPath, isTauriRuntime, runFfmpegScript, writeTextFile } from "../../utils/tauri";
 import { ReferenceLibraryPane } from "./ReferenceLibraryPane";
 import { ReferencePreviewPane } from "./ReferencePreviewPane";
+import { ConceptDiffReviewModal, clearConceptDraftPending, markConceptDraftPending } from "./ConceptDiffReviewModal";
+import { ReferenceResetModal } from "./ReferenceResetModal";
 import { ReferenceInspectorPane } from "./ReferenceInspectorPane";
 import { ReferenceDetailedReportPanel } from "./ReferenceDetailedReportPanel";
 
@@ -80,6 +85,63 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [generatingConcept, setGeneratingConcept] = useState(false);
   const [concept, setConcept] = useState<FilmConceptFromRefs | null>(null);
+  const [showConceptDiff, setShowConceptDiff] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [refPast, setRefPast] = useState<Array<{ items: ReferenceItem[]; concept: FilmConceptFromRefs | null }>>([]);
+  const [refFuture, setRefFuture] = useState<Array<{ items: ReferenceItem[]; concept: FilmConceptFromRefs | null }>>([]);
+
+  const pushRefHistory = (snapItems: ReferenceItem[], snapConcept: FilmConceptFromRefs | null) => {
+    setRefPast((prev) => [...prev.slice(-19), { items: snapItems.map((x) => ({ ...x })), concept: snapConcept ? { ...snapConcept } : null }]);
+    setRefFuture([]);
+  };
+
+  const handleRefUndo = async () => {
+    if (refPast.length === 0) return;
+    const prev = refPast[refPast.length - 1];
+    setRefPast((p) => p.slice(0, -1));
+    setRefFuture((f) => [{ items: items.map((x) => ({ ...x })), concept: concept ? { ...concept } : null }, ...f.slice(0, 19)]);
+    await persistItems(prev.items);
+    setConcept(prev.concept);
+    if (prev.concept) await saveConceptFromRefs(prev.concept, activeProjectPath);
+    setStatusMsg(bn ? "আগের অ্যানালাইসিস অবস্থায় ফিরিয়ে আনা হয়েছে (Undo)।" : "Restored previous analysis state (Undo).");
+  };
+
+  const handleRefRedo = async () => {
+    if (refFuture.length === 0) return;
+    const next = refFuture[0];
+    setRefFuture((f) => f.slice(1));
+    setRefPast((p) => [...p.slice(-19), { items: items.map((x) => ({ ...x })), concept: concept ? { ...concept } : null }]);
+    await persistItems(next.items);
+    setConcept(next.concept);
+    if (next.concept) await saveConceptFromRefs(next.concept, activeProjectPath);
+    setStatusMsg(bn ? "অ্যানালাইসিস পরিবর্তন পুনরায় প্রয়োগ করা হয়েছে (Redo)।" : "Reapplied analysis state (Redo).");
+  };
+
+  const handleClearSelectedAnalysis = async () => {
+    if (!selectedItem || !selectedItem.analysis) return;
+    pushRefHistory(items, concept);
+    const updated: ReferenceItem = { ...selectedItem, analysis: undefined, updatedAt: new Date().toISOString() };
+    const next = items.map((i) => (i.id === selectedItem.id ? updated : i));
+    await persistItems(next);
+    setStatusMsg(bn ? `"${selectedItem.name}"-এর অ্যানালাইসিস ক্লিন করা হয়েছে (Undo করে ফেরানো যাবে)।` : `Cleared analysis for "${selectedItem.name}" (Undo to restore).`);
+  };
+
+  const handleClearAllAnalysis = async () => {
+    pushRefHistory(items, concept);
+    const now = new Date().toISOString();
+    const next = items.map((i) => (i.analysis ? { ...i, analysis: undefined, updatedAt: now } : i));
+    await persistItems(next);
+    setStatusMsg(bn ? "সব অ্যানালাইসিস রিপোর্ট রিসেট করা হয়েছে — ফাইলগুলো নিরাপদ আছে (Undo করে ফেরানো যাবে)।" : "Reset all analysis reports — files kept safe (Undo to restore).");
+  };
+
+  const handleClearConceptDraft = async () => {
+    if (!concept) return;
+    pushRefHistory(items, concept);
+    setConcept(null);
+    clearConceptDraftPending(activeProjectPath);
+    setStatusMsg(bn ? "সিন্থেসাইজড কনসেপ্ট ড্রাফট ক্লিন করা হয়েছে (Undo করে ফেরানো যাবে)।" : "Cleared synthesized concept draft (Undo to restore).");
+  };
+  const [directLiteralMode, setDirectLiteralMode] = usePersistedState<boolean>("afas_ref_direct_literal_mode_v1", true);
   const [copiedBlock, setCopiedBlock] = useState(false);
 
   // Load index & cached concept when project changes
@@ -547,7 +609,8 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
     setAnalyzing(true);
     setErrorMsg("");
     try {
-      const analysis = await analyzeReferenceItem(selectedItem, providers, setStatusMsg);
+      pushRefHistory(items, concept);
+      const analysis = await analyzeReferenceItem(selectedItem, providers, setStatusMsg, directLiteralMode);
       const updated = { ...selectedItem, analysis, updatedAt: new Date().toISOString() };
       const next = items.map((i) => (i.id === selectedItem.id ? updated : i));
       await persistItems(next);
@@ -568,10 +631,11 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
     }
     setBatchAnalyzing(true);
     setErrorMsg("");
+    pushRefHistory(items, concept);
     let current = [...items];
     try {
       for (const target of targets) {
-        const analysis = await analyzeReferenceItem(target, providers, setStatusMsg);
+        const analysis = await analyzeReferenceItem(target, providers, setStatusMsg, directLiteralMode);
         const updated = { ...target, analysis, updatedAt: new Date().toISOString() };
         current = current.map((i) => (i.id === target.id ? updated : i));
         await persistItems(current);
@@ -592,11 +656,15 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
       const synthesized = await generateConceptFromReferences(items, providers, language, setStatusMsg);
       setConcept(synthesized);
       await saveConceptFromRefs(synthesized, activeProjectPath);
+      markConceptDraftPending(activeProjectPath);
       setStatusMsg(
         bn
-          ? "রেফারেন্স থেকে AI Film Concept ও Resource Checklist তৈরি হয়েছে!"
-          : "Generated AI Film Concept & Resource Checklist from references."
+          ? "রেফারেন্স থেকে AI Film Concept ড্রাফট তৈরি হয়েছে — রিভিউ করে Approve & Merge করুন!"
+          : "Generated AI Film Concept draft — review & Approve & Merge when ready."
       );
+      setTimeout(() => {
+        document.getElementById("synthesized-concept-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -657,6 +725,45 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
             {generatingConcept ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
             {bn ? "কনসেপ্ট ও রিসোর্স তৈরি" : "Generate Film Concept"}
           </button>
+          {concept && (
+            <button
+              type="button"
+              onClick={() => document.getElementById("synthesized-concept-card")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+            >
+              {bn ? "কনসেপ্ট দেখুন ↓" : "View Concept ↓"}
+            </button>
+          )}
+          <div className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 p-0.5">
+            <button
+              type="button"
+              disabled={refPast.length === 0}
+              onClick={() => { void handleRefUndo(); }}
+              title={bn ? "আগের অ্যানালাইসিস অবস্থায় ফিরুন (Undo)" : "Undo last analysis/clear"}
+              className="rounded-lg p-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-35"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={refFuture.length === 0}
+              onClick={() => { void handleRefRedo(); }}
+              title={bn ? "পুনরায় প্রয়োগ করুন (Redo)" : "Redo analysis/clear"}
+              className="rounded-lg p-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-35"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!items.some((i) => Boolean(i.analysis)) && !concept}
+              onClick={() => setShowResetModal(true)}
+              title={bn ? "অ্যানালাইসিস ক্লিন ও রিসেট (ফাইল নিরাপদ থাকবে)" : "Clean / Reset analysis (keeps files safe)"}
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/15 disabled:opacity-35"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {bn ? "রিসেট" : "Reset"}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -709,8 +816,11 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
             language={language}
             item={selectedItem}
             analyzing={analyzing}
+            directLiteralMode={directLiteralMode}
+            onToggleDirectLiteralMode={setDirectLiteralMode}
             onUpdateItem={handleUpdateSelected}
             onAnalyzeItem={handleAnalyzeSingle}
+            onClearAnalysis={() => { void handleClearSelectedAnalysis(); }}
             onDeleteItem={handleDeleteSelected}
             onNavigateStudio={(tab) => {
               if (selectedItem) {
@@ -745,21 +855,30 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
 
       {/* Synthesized Film Concept & Resource Checklist */}
       {concept && (
-        <div className="space-y-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/5 p-4">
+        <div id="synthesized-concept-card" className="space-y-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                {bn ? "রেফারেন্স থেকে তৈরি AI ফিল্ম কনসেপ্ট" : "Synthesized AI Film Concept"}
+                {bn ? "স্টেজিং ড্রাফট — রেফারেন্স থেকে তৈরি AI ফিল্ম কনসেপ্ট" : "Staging Draft — Synthesized AI Film Concept"}
               </span>
               <h3 className="text-base font-extrabold text-slate-100">{concept.title}</h3>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateStudio("audience")}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-            >
-              {bn ? "Film Concept-এ যান" : "Open Film Concept"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowConceptDiff(true)}
+                className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-500"
+              >
+                {bn ? "Review & Merge (Diff)" : "Review & Merge (Diff)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateStudio("audience")}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+              >
+                {bn ? "ট্যাব খুলুন" : "Open Tab"}
+              </button>
+            </div>
           </div>
           <p className="text-xs leading-relaxed text-slate-200">{concept.logline}</p>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -783,6 +902,39 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showConceptDiff && concept && audience && onChangeAudience && (
+        <ConceptDiffReviewModal
+          language={language}
+          draft={concept}
+          currentAudience={audience}
+          activeProjectPath={activeProjectPath}
+          onClose={() => setShowConceptDiff(false)}
+          onDraftSaved={(updated) => setConcept(updated)}
+          onMerge={(nextAudience, summary) => {
+            onChangeAudience(nextAudience);
+            setStatusMsg(
+              bn
+                ? `মার্জ সম্পন্ন: ${summary}। হেডার থেকে Undo/Redo (Ctrl/Cmd+Z) করা যাবে।`
+                : `Merged: ${summary}. Use Header Undo/Redo (Ctrl/Cmd+Z) anytime.`
+            );
+          }}
+        />
+      )}
+
+      {showResetModal && (
+        <ReferenceResetModal
+          language={language}
+          selectedName={selectedItem?.name}
+          selectedHasAnalysis={Boolean(selectedItem?.analysis)}
+          analyzedCount={items.filter((i) => Boolean(i.analysis)).length}
+          hasConcept={Boolean(concept)}
+          onClose={() => setShowResetModal(false)}
+          onClearSelectedAnalysis={() => { void handleClearSelectedAnalysis(); }}
+          onClearAllAnalysis={() => { void handleClearAllAnalysis(); }}
+          onClearConcept={() => { void handleClearConceptDraft(); }}
+        />
       )}
 
       {/* WKWebView-safe Delete Confirmation Modal */}

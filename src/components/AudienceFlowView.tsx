@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { usePersistedState } from "../hooks/usePersistedState";
 import { ProductionBiblePanel } from "./ProductionBiblePanel";
+import { PendingConceptDraftBanner } from "./references/PendingConceptDraftBanner";
 import { runBuildStorylineAndScenes } from "./audience/runBuildStorylineAi";
 import {
   CheckCircle2,
@@ -53,6 +54,7 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
   onChange,
   onNavigate,
   onGenerateStoryIdea,
+  activeProjectPath,
   language,
 }) => {
   const dict = t(language);
@@ -341,6 +343,7 @@ export const AudienceFlowView: React.FC<AudienceFlowViewProps> = ({
         </div>
       </div>
 
+        <PendingConceptDraftBanner language={language} activeProjectPath={activeProjectPath} currentAudience={profile} onChangeAudience={onChange} />
         <div className="space-y-4 rounded-2xl border border-teal-500/30 bg-slate-900/75 p-5">
           {/* 1-Click Sample Film Concepts */}
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -4,7 +4,7 @@ import {
   ReferenceAnalysis,
   ReferenceItem,
 } from "../types/references";
-import { extractJsonObject, generateWithLlm } from "./llm";
+import { extractJsonObject, generateWithLlm, grabJsonStringArray, grabJsonStringField } from "./llm";
 import { joinPath } from "./referenceStorage";
 import {
   isTauriRuntime,
@@ -89,10 +89,64 @@ export async function extractVideoKeyframes(
 /**
  * Analyzes a single reference item using the active LLM provider and returns structured English prompt tokens.
  */
+
+async function toCompactJpegDataUrl(src: string, maxDim = 1024): Promise<string | null> {
+  if (!src) return null;
+  if (src.startsWith("data:image/") && src.length < 400_000) return src;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    const timer = window.setTimeout(() => resolve(src.startsWith("data:image/") ? src : null), 4000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      try {
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const w = Math.max(1, Math.round((img.naturalWidth || 512) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || 512) * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(src.startsWith("data:image/") ? src : null);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      } catch {
+        resolve(src.startsWith("data:image/") ? src : null);
+      }
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(src.startsWith("data:image/") ? src : null);
+    };
+    img.src = src;
+  });
+}
+
+async function loadReferenceImageDataUrls(item: ReferenceItem): Promise<string[]> {
+  const candidates: string[] = [];
+  if (item.group === "image") {
+    if (item.previewUrl) candidates.push(item.previewUrl);
+  } else if (item.group === "video" && Array.isArray(item.extractedFrames) && item.extractedFrames.length > 0) {
+    // Send up to 3 extracted keyframes/snapshots so local vision models stay fast
+    const frames = item.extractedFrames;
+    const picked = frames.length <= 3 ? frames : [frames[0], frames[Math.floor(frames.length / 2)], frames[frames.length - 1]];
+    for (const fp of picked) {
+      if (fp.startsWith("data:image/") || fp.startsWith("http")) candidates.push(fp);
+    }
+  }
+  const out: string[] = [];
+  for (const c of candidates) {
+    const dataUrl = await toCompactJpegDataUrl(c);
+    if (dataUrl) out.push(dataUrl);
+  }
+  return out;
+}
+
 export async function analyzeReferenceItem(
   item: ReferenceItem,
   providers: ApiProviderConfig[],
-  onStatus?: (msg: string) => void
+  onStatus?: (msg: string) => void,
+  directLiteralMode = true
 ): Promise<ReferenceAnalysis> {
   const provider = findBestLlmProvider(providers);
   if (!provider) {
@@ -118,7 +172,15 @@ Analyze the provided film production reference deeply and exhaustively. Produce 
 - Complete Character Look Variant field values so a costume/character sheet can be auto-filled directly from this reference.
 Output ONLY valid JSON (no markdown fences).
 IMPORTANT RULE (Direct Literal Translation Lock): "detailedReport", "englishPromptTokens", "keywords", "motionStrings", "visualStyle", "lightingSpec", "cameraMoves", "subjectDetails", "audioCharacteristics", "pacingNotes", and ALL fields inside "characterLookDraft" MUST be written in pure, concrete, production-ready ENGLISH.
-IMPORTANT SEPARATION RULE: Inside "characterLookDraft", "negativeNotes" means look disadvantages / narrative & emotional constraints (e.g., fragile, restrictive movement, draws unwanted attention), NOT graphical image artifacts like "blurry, extra fingers".`;
+IMPORTANT SEPARATION RULE: Inside "characterLookDraft", "negativeNotes" means look disadvantages / narrative & emotional constraints (e.g., fragile, restrictive movement, draws unwanted attention), NOT graphical image artifacts like "blurry, extra fingers".${
+    directLiteralMode
+      ? `
+CRITICAL DIRECT LITERAL MODE (UNFILTERED FACTUAL DESCRIPTION):
+- Describe EXACTLY what is visually present in the image/frames directly, literally, and objectively in plain, concrete English — word for word, to the point.
+- Do NOT use euphemisms, vague metaphors, softening, censorship, or moralizing commentary. Name visible body state, attire or lack of attire, restraints/props, poses, contact, expressions, and framing accurately and matter-of-factly.
+- Preserve the exact literal terminology directly inside "detailedReport", "subjectDetails", "englishPromptTokens", "keywords", "characterLookDraft", and ALL "studioBriefs" ("imageGen", "audioGen", "videoGen") without sanitizing or rewriting.`
+      : ""
+  }`;
 
   const userPrompt = `Reference Name: ${item.name}
 Group: ${item.group}
@@ -190,12 +252,17 @@ Return strictly this JSON schema with rich, specific details (never leave arrays
   "tags": ["tag1", "tag2", "tag3", "tag4", "tag5", "tag6"]
 }`;
 
+  const imageDataUrls = await loadReferenceImageDataUrls(item);
+  if (imageDataUrls.length > 0) {
+    onStatus?.(`Attaching ${imageDataUrls.length} visual frame(s) to ${provider.name} [${provider.model}]${directLiteralMode ? " (Direct Literal)" : ""}...`);
+  }
+
   const result = await generateWithLlm(
     provider,
     systemPrompt,
     userPrompt,
     onStatus,
-    { maxTokens: 4096 }
+    { maxTokens: 4096, imageDataUrls: imageDataUrls.length > 0 ? imageDataUrls : undefined }
   );
 
   let parsed: Partial<ReferenceAnalysis> = {};
@@ -380,10 +447,25 @@ Write narrative titles/logline/checklist in ${language === "bn" ? "Bengali (natu
     systemPrompt,
     userPrompt,
     onStatus,
-    { maxTokens: 2400 }
+    { maxTokens: 4096 }
   );
 
-  const parsed = extractJsonObject<Partial<FilmConceptFromRefs>>(result.text);
+  let parsed: Partial<FilmConceptFromRefs> = {};
+  try {
+    parsed = extractJsonObject<Partial<FilmConceptFromRefs>>(result.text);
+  } catch {
+    const cleaned = result.text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    parsed = {
+      title: grabJsonStringField(cleaned, "title") || "Untitled Reference-Driven Film",
+      logline: grabJsonStringField(cleaned, "logline") || cleaned.slice(0, 420),
+      visualStyleGuide: grabJsonStringField(cleaned, "visualStyleGuide"),
+      moodAndTone: grabJsonStringField(cleaned, "moodAndTone") || "Cinematic",
+      colorPalette: grabJsonStringArray(cleaned, "colorPalette"),
+      resourceChecklist: grabJsonStringArray(cleaned, "resourceChecklist"),
+      audioDirection: grabJsonStringField(cleaned, "audioDirection"),
+      pacingAndCameraPlan: grabJsonStringField(cleaned, "pacingAndCameraPlan"),
+    };
+  }
 
   return {
     title: parsed.title || "Untitled Reference-Driven Film",

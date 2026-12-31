@@ -361,6 +361,8 @@ export interface LlmRequestOptions {
   timeoutMs?: number;
   /** Maximum output tokens so large scene breakdowns are not truncated mid-JSON. */
   maxTokens?: number;
+  /** Optional base64 data URLs (e.g. data:image/jpeg;base64,...) for multimodal vision models. */
+  imageDataUrls?: string[];
 }
 
 /**
@@ -540,12 +542,96 @@ export function extractJsonObject<T = unknown>(rawText: string): T {
       try {
         return JSON.parse(closed) as T;
       } catch {
-        // Fallback: retry from raw unclosed slice in case trailing junk broke brace matching
-        const tailClosed = autoCloseBrackets(sanitizeJsonCandidate(cleaned.slice(firstBrace)));
-        return JSON.parse(tailClosed) as T;
+        // Fallback: close dangling string quote if truncated mid-value, then auto-close brackets
+        const rawTail = sanitizeJsonCandidate(cleaned.slice(firstBrace));
+        let inStr = false;
+        let esc = false;
+        for (let i = 0; i < rawTail.length; i++) {
+          const c = rawTail[i];
+          if (esc) { esc = false; continue; }
+          if (c === "\\") { esc = true; continue; }
+          if (c === '"') inStr = !inStr;
+        }
+        const quoteFixed = inStr ? rawTail + '"' : rawTail;
+        const tailClosed = autoCloseBrackets(quoteFixed.replace(/,\s*$/, ""));
+        try {
+          return JSON.parse(tailClosed) as T;
+        } catch (finalErr) {
+          throw new Error(
+            finalErr instanceof Error
+              ? `Model returned malformed JSON (${finalErr.message}).`
+              : "Model returned malformed JSON."
+          );
+        }
       }
     }
   }
+}
+
+/** Zero-RegExp JSON string field extractor (safe on WKWebView / truncated LLM outputs). */
+export function grabJsonStringField(text: string, key: string): string {
+  const needle = '"' + key + '"';
+  let idx = text.indexOf(needle);
+  while (idx !== -1) {
+    let p = idx + needle.length;
+    while (p < text.length && (text[p] === " " || text[p] === "\t" || text[p] === "\n" || text[p] === "\r")) p++;
+    if (text[p] === ":") {
+      p++;
+      while (p < text.length && (text[p] === " " || text[p] === "\t" || text[p] === "\n" || text[p] === "\r")) p++;
+      if (text[p] === '"') {
+        p++;
+        let out = "";
+        let esc = false;
+        for (; p < text.length; p++) {
+          const ch = text[p];
+          if (esc) {
+            if (ch === "n") out += "\n";
+            else if (ch === "t") out += "\t";
+            else if (ch === "r") out += "";
+            else out += ch;
+            esc = false;
+            continue;
+          }
+          if (ch === "\\") { esc = true; continue; }
+          if (ch === '"') break;
+          out += ch;
+        }
+        return out.trim();
+      }
+    }
+    idx = text.indexOf(needle, idx + needle.length);
+  }
+  return "";
+}
+
+/** Zero-RegExp JSON string array extractor for fallback recovery. */
+export function grabJsonStringArray(text: string, key: string): string[] {
+  const needle = '"' + key + '"';
+  const idx = text.indexOf(needle);
+  if (idx === -1) return [];
+  const bracketStart = text.indexOf("[", idx + needle.length);
+  if (bracketStart === -1) return [];
+  const bracketEnd = text.indexOf("]", bracketStart + 1);
+  const slice = text.slice(bracketStart + 1, bracketEnd === -1 ? text.length : bracketEnd);
+  const items: string[] = [];
+  let inStr = false;
+  let esc = false;
+  let cur = "";
+  for (let i = 0; i < slice.length; i++) {
+    const ch = slice[i];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === "\\" && inStr) { esc = true; continue; }
+    if (ch === '"') {
+      if (inStr) {
+        if (cur.trim()) items.push(cur.trim());
+        cur = "";
+      }
+      inStr = !inStr;
+      continue;
+    }
+    if (inStr) cur += ch;
+  }
+  return items;
 }
 
 export async function generateWithLlm(
@@ -586,7 +672,15 @@ export async function generateWithLlm(
         contents: [
           {
             role: "user",
-            parts: [{ text: userPrompt }],
+            parts: [
+              { text: userPrompt },
+              ...(options?.imageDataUrls || [])
+                .map((url) => {
+                  const m = url.match(/^data:([^;]+);base64,(.+)$/);
+                  return m ? { inline_data: { mime_type: m[1], data: m[2] } } : null;
+                })
+                .filter(Boolean),
+            ],
           },
         ],
         generationConfig: {
@@ -645,9 +739,17 @@ export async function generateWithLlm(
     headers["X-Title"] = "AI Film Studio Pro";
   }
 
-  let res: Response;
-  try {
-    res = await fetch(`${cleanEndpoint}/chat/completions`, {
+  const imgUrls = (options?.imageDataUrls || []).filter((u) => u.startsWith("data:image/"));
+  const userContent =
+    imgUrls.length > 0
+      ? [
+          { type: "text", text: userPrompt },
+          ...imgUrls.map((url) => ({ type: "image_url", image_url: { url } })),
+        ]
+      : userPrompt;
+
+  const postChat = (contentPayload: unknown) =>
+    fetch(`${cleanEndpoint}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
       headers,
@@ -655,12 +757,20 @@ export async function generateWithLlm(
         model: provider.model,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
+          { role: "user", content: contentPayload },
         ],
         temperature: 0.7,
         max_tokens: maxTokens,
       }),
     });
+
+  let res: Response;
+  try {
+    res = await postChat(userContent);
+    if (!res.ok && imgUrls.length > 0 && (res.status === 400 || res.status === 415 || res.status === 422)) {
+      onStatus?.(`${provider.name} model rejected image payload (HTTP ${res.status}); retrying text-only...`);
+      res = await postChat(userPrompt);
+    }
   } catch (err) {
     clearTimeout(timer);
     if (err instanceof Error && err.name === "AbortError") {

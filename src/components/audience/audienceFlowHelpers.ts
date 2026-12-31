@@ -11,6 +11,7 @@ export interface AudienceFlowViewProps {
   onChange: (updated: AudienceProfile) => void;
   onNavigate: (tab: StudioTab) => void;
   onGenerateStoryIdea?: () => void;
+  activeProjectPath?: string;
   language: Language;
 }
 
