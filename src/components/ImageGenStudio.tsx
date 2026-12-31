@@ -1,26 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Image as ImageIcon,
-  Sparkles,
-  Copy,
-  Check,
-  Trash2,
-  Loader2,
-  RefreshCw,
-  FolderOpen,
-  User,
-  MapPin,
-  Package,
-  Film,
-  LayoutTemplate,
-  Plus,
-  Activity,
-  CheckCircle2,
-  AlertCircle,
-  Wifi,
-  Sliders,
-  Languages,
-} from "lucide-react";
+import { usePersistedState } from "../hooks/usePersistedState";
+import { Image as ImageIcon, Sparkles, Loader2, Plus, Languages } from "lucide-react";
 import {
   AdAsset,
   ApiProviderConfig,
@@ -43,6 +23,7 @@ import {
   buildImageDesignSystemPrompt,
   cleanSmallLlmPrompt,
   DEFAULT_IMAGE_CONFIG,
+  DEFAULT_IMAGE_POSITIVE_CUES,
   ImageGenConfig,
   PROP_EXTRACTION_SYSTEM_PROMPT,
   containsNonLatinScript,
@@ -50,173 +31,16 @@ import {
   buildProductionBibleContext,
 } from "../utils/promptGuidelines";
 import { confirmOverwrite } from "../utils/contentGuard";
+import { expandInlineKeywordTokens } from "../utils/storyboard";
 
-export interface ImageGenStudioProps {
-  assets: AdAsset[];
-  onChangeAssets: (assets: AdAsset[]) => void;
-  audience: AudienceProfile;
-  language: Language;
-  currency: Currency;
-  scenes: StoryScene[];
-  providers: ApiProviderConfig[];
-  onLogSpend?: (providerId: string, description: string, units: number) => void;
-  activeProjectPath?: string | null;
-}
-
-type ApiRunState = "idle" | "checking" | "generating" | "connected" | "success" | "error";
-
-const STYLE_PRESETS = [
-  "35mm Cinema Photoreal",
-  "Anamorphic Film Still",
-  "Studio Ghibli Painterly",
-  "3D Pixar Stylized",
-  "Cyberpunk Neon Noir",
-  "Vintage Film Grain (1990s)",
-  "Indian Period Drama Cinema",
-  "Dark Moody Thriller",
-  "Warm Golden Hour Natural",
-  "Comic Book Graphic Novel",
-  "Clean Concept Art Sheet",
-  "Watercolor Storybook",
-];
-
-const LIGHTING_OPTIONS = [
-  "Golden Hour Warm",
-  "Sodium Vapor Night Fog",
-  "High-Contrast Noir",
-  "Soft Overcast Natural",
-  "Moody Rim Lighting",
-  "Vibrant Neon Glow",
-  "Studio Neutral Key Light",
-];
-
-const CAMERA_OPTIONS = [
-  "35mm Anamorphic",
-  "50mm Prime Portrait",
-  "24mm Wide Establishing",
-  "85mm Shallow DOF",
-  "Macro Detail Lens",
-  "Orthographic Turnaround",
-];
-
-const pad2 = (n: number) => String(Math.max(0, n)).padStart(2, "0");
-
-function cleanShotTitle(sc: StoryScene): string {
-  const raw = (sc.title || "").trim();
-  if (/^Scene\s+\d+\s*[·\-:]/i.test(raw)) {
-    return raw;
-  }
-  const sceneNum = sc.shotNumber || 1;
-  return `Scene ${sceneNum} · Shot ${sc.sceneNumber}${raw ? `: ${raw}` : ""}`;
-}
-
-function sizeForAspectRatio(ratio: AspectRatio): string {
-  switch (ratio) {
-    case "16:9":
-      return "1280x720";
-    case "9:16":
-      return "720x1280";
-    case "4:5":
-      return "896x1120";
-    case "1:1":
-    default:
-      return "1024x1024";
-  }
-}
-
-function imageSubFolderFor(cat: ImageAssetCategory): string {
-  switch (cat) {
-    case "character_sheet":
-      return "characters";
-    case "background":
-      return "backgrounds";
-    case "prop":
-      return "props";
-    case "banner":
-      return "posters";
-    case "keyframe":
-    default:
-      return "keyframes";
-  }
-}
-
-function parseCharacters(audience: AudienceProfile, scenes: StoryScene[]): string[] {
-  const set = new Set<string>();
-  // Priority 1: Use clean Production Bible Character Cards strictly (no comma-splitting pollution!)
-  const bibleChars = (audience.characterCards || [])
-    .map((c) => (c.name || "").trim())
-    .filter(Boolean);
-
-  if (bibleChars.length > 0) {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const name of bibleChars) {
-      const key = name.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(name);
-      }
-    }
-    return out;
-  }
-
-  // Fallback (only when no Character Cards exist): extract clean names before '(' or '—'
-  const raw = audience.charactersSummary || "";
-  raw
-    .split(/[\n;|]+|,(?![^()]*\))/)
-    .map((s) => s.split(/[—–(]/)[0].trim())
-    .filter((s) => s.length > 0 && s.length <= 40)
-    .forEach((c) => {
-      if (!Array.from(set).some((x) => x.toLowerCase() === c.toLowerCase())) {
-        set.add(c);
-      }
-    });
-  scenes.forEach((sc) =>
-    sc.dialogues.forEach((d) => {
-      const sp = (d.speaker || "").trim();
-      if (sp && sp.toLowerCase() !== "supporting" && sp.toLowerCase() !== "narrator") {
-        const exists = Array.from(set).some(
-          (item) => item.toLowerCase() === sp.toLowerCase() || item.toLowerCase().startsWith(sp.toLowerCase())
-        );
-        if (!exists) set.add(sp);
-      }
-    })
-  );
-  return Array.from(set);
-}
-
-function parseLocations(audience: AudienceProfile, scenes: StoryScene[]): string[] {
-  // Priority 1: Use clean Production Bible Environment Cards strictly
-  const bibleEnvs = (audience.environmentCards || [])
-    .map((e) => (e.name || "").trim())
-    .filter(Boolean);
-
-  if (bibleEnvs.length > 0) {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const name of bibleEnvs) {
-      const key = name.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(name);
-      }
-    }
-    return out;
-  }
-
-  // Fallback when no Environment Cards exist
-  const set = new Set<string>();
-  const addClean = (val?: string) => {
-    const clean = (val || "").trim();
-    if (!clean) return;
-    if (!Array.from(set).some((x) => x.toLowerCase() === clean.toLowerCase())) {
-      set.add(clean);
-    }
-  };
-  addClean(audience.environment);
-  scenes.forEach((sc) => addClean(sc.location));
-  return Array.from(set);
-}
+import { ImageGenStudioProps, ApiRunState, STYLE_PRESETS, LIGHTING_OPTIONS, CAMERA_OPTIONS, pad2, slugifyPathPart, cleanShotTitle, sizeForAspectRatio, imageSubFolderFor, buildCharacterLookPrompt, parseCharacters, parseLocations } from "./image/imageGenHelpers";
+import { CharacterLookVariantPanel } from "./image/CharacterLookVariantPanel";
+import { useCharacterLookLock } from "./image/useCharacterLookLock";
+import { ImageGenTopCascade } from "./image/ImageGenTopCascade";
+import { ImageGenPickers } from "./image/ImageGenPickers";
+import { ImageGenConfigPanel } from "./image/ImageGenConfigPanel";
+import { ImageGenPreviewPane } from "./image/ImageGenPreviewPane";
+import { ImageGenLibrarySection } from "./image/ImageGenLibrarySection";
 
 export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   assets,
@@ -353,9 +177,9 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   const [showImageConfig, setShowImageConfig] = useState(false);
   const [imgConfig, setImgConfig] = useState<ImageGenConfig>(DEFAULT_IMAGE_CONFIG);
   const [autoTranslateToEn, setAutoTranslateToEn] = useState(true);
-  const [selectedCharacter, setSelectedCharacter] = useState<string>("");
-  const [selectedLocation, setSelectedLocation] = useState<string>("");
-  const [selectedProp, setSelectedProp] = useState<string>("");
+  const [selectedCharacter, setSelectedCharacter] = usePersistedState<string>("afas_img_char_v1", "");
+  const [selectedLocation, setSelectedLocation] = usePersistedState<string>("afas_img_loc_v1", "");
+  const [selectedProp, setSelectedProp] = usePersistedState<string>("afas_img_prop_v1", "");
 
   useEffect(() => {
     if (!selectedCharacter && characters.length > 0) setSelectedCharacter(characters[0]);
@@ -374,7 +198,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     return Array.from(set).sort((a, b) => a - b);
   }, [scenes]);
 
-  const [selectedSceneNum, setSelectedSceneNum] = useState<number | "all">("all");
+  const [selectedSceneNum, setSelectedSceneNum] = usePersistedState<number | "all">("afas_img_scene_num_v1", "all");
   const filteredShots = useMemo(
     () =>
       selectedSceneNum === "all"
@@ -382,7 +206,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         : scenes.filter((sc) => (sc.shotNumber || 1) === selectedSceneNum),
     [scenes, selectedSceneNum]
   );
-  const [selectedShotId, setSelectedShotId] = useState<string>("");
+  const [selectedShotId, setSelectedShotId] = usePersistedState<string>("afas_img_shot_id_v1", "");
   const activeShot = useMemo(
     () => filteredShots.find((s) => s.id === selectedShotId) || filteredShots[0] || null,
     [filteredShots, selectedShotId]
@@ -397,26 +221,86 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [llmLoading, setLlmLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [folderFilter, setFolderFilter] = useState<string>("all");
+  const [folderFilter, setFolderFilter] = usePersistedState<string>("afas_img_folder_filter_v1", "all");
+  // Optional Image Reference (Text-to-Image vs Image-to-Image with Prompt)
+  const [genMode, setGenMode] = usePersistedState<"txt2img" | "img2img">("afas_img_gen_mode_v1", "txt2img");
+  const [refImageDataUrl, setRefImageDataUrl] = useState<string>("");
+  const [refImageLabel, setRefImageLabel] = useState<string>("");
+  const [refStrength, setRefStrength] = useState<number>(0.6);
+  const [imgPositiveCues, setImgPositiveCues] = useState<string>(DEFAULT_IMAGE_POSITIVE_CUES);
+  const {
+    selectedLookId,
+    activeCharCard,
+    activeCharLook,
+    lockedBaseFaceUrl,
+    handleUploadBaseFace,
+    handleClearBaseFace,
+    handleReapplyBaseFaceToRef,
+    handleSelectLook,
+    handleLockBaseFaceFromAsset,
+  } = useCharacterLookLock({
+    audience, selectedCharacter, setSelectedCharacter, characters, bn,
+    refStrength, setRefStrength, setRefImageDataUrl, setRefImageLabel,
+    setGenMode, setImgConfig, setApiState, setApiMessage,
+  });
+
+  const bibleCharLookOptions = useMemo(() => {
+    const out: { label: string; promptText: string }[] = [];
+    (audience.characterCards || []).forEach((c) => {
+      const nm = (c.name || "").trim();
+      if (!nm) return;
+      const idParts = [c.ageBuild, c.visualSignature].map((x) => (x || "").trim()).filter(Boolean).join(", ");
+      // Base character option
+      if (idParts || c.wardrobe) {
+        out.push({
+          label: `${nm} — Base Identity`,
+          promptText: `Character "${nm}" (KEEP EXACT SAME FACE/IDENTITY: ${idParts || "consistent face & build"}). Base wardrobe: ${c.wardrobe || "default"}.`,
+        });
+      }
+      // Look variants
+      (c.looks || []).forEach((lk) => {
+        const lbl = (lk.label || "Look").trim();
+        const segs: string[] = [];
+        if (idParts) segs.push(`KEEP EXACT SAME FACE/IDENTITY: ${idParts}`);
+        if ((lk.wardrobe || "").trim()) segs.push(`Outfit/Look [${lbl}]: ${lk.wardrobe.trim()}`);
+        if ((lk.positiveNotes || "").trim()) segs.push(`Positive traits: ${lk.positiveNotes!.trim()}`);
+        if ((lk.negativeNotes || "").trim()) segs.push(`Look Disadvantages / Negative Traits (MUST express in pose/mood/story — NOT graphical negative_prompt): ${lk.negativeNotes!.trim()}`);
+        if (segs.length > 0) {
+          out.push({
+            label: `${nm} — ${lbl}`,
+            promptText: `Character "${nm}": ${segs.join(" | ")}.`,
+          });
+        }
+      });
+    });
+    return out;
+  }, [audience.characterCards]);
+
+  const handleRefImageUpload = (file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setRefImageDataUrl(reader.result);
+        setRefImageLabel(file.name);
+        setGenMode("img2img");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
 
   // Auto-fill contextual prompt whenever entity/category changes (user can edit freely)
   useEffect(() => {
     if (assetCategory === "character_sheet" && selectedCharacter) {
-      const card = (audience.characterCards || []).find(
-        (c) => (c.name || "").trim().toLowerCase() === selectedCharacter.trim().toLowerCase()
-      );
-      const sheetDetails = card
-        ? [
-            card.ageBuild && `Age/Build: ${card.ageBuild}`,
-            card.wardrobe && `Wardrobe/Appearance: ${card.wardrobe}`,
-            card.personality && `Expression/Personality: ${card.personality}`,
-            card.visualSignature && `Visual Signature: ${card.visualSignature}`,
-          ]
-            .filter(Boolean)
-            .join(". ")
-        : "";
       setCustomPrompt(
-        `Character Design Turnaround Sheet for "${selectedCharacter}" from "${audience.productName || "the film"}" (${audience.filmGenre || "Cinematic Drama"}).${sheetDetails ? ` ${sheetDetails}.` : ""} Full-body front view, side profile, 3/4 view, and 3 facial expressions on clean neutral studio background. Consistent face structure, hairstyle, age, wardrobe silhouette, and fabric textures.`
+        buildCharacterLookPrompt(
+          selectedCharacter,
+          activeCharCard,
+          activeCharLook,
+          audience.productName || "the film",
+          audience.filmGenre || "Cinematic Drama"
+        )
       );
     } else if (assetCategory === "background" && selectedLocation) {
       const envCard = (audience.environmentCards || []).find(
@@ -471,6 +355,8 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     audience.filmGenre,
     audience.storyOverview,
     characters,
+    activeCharCard,
+    activeCharLook,
     audience.characterCards,
     audience.environmentCards,
     audience.propCards,
@@ -479,7 +365,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   const assembledPrompt = useMemo(() => {
     const label =
       assetCategory === "character_sheet"
-        ? `CHARACTER SHEET | ${selectedCharacter || "LEAD CHARACTER"}`
+        ? `CHARACTER SHEET | ${selectedCharacter || "LEAD CHARACTER"}${activeCharLook ? ` — ${activeCharLook.label}` : " (Base)"}`
         : assetCategory === "background"
         ? `BACKGROUND PLATE | ${selectedLocation || "SET"}`
         : assetCategory === "prop"
@@ -487,7 +373,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         : assetCategory === "banner"
         ? `POSTER KEY ART`
         : activeShot
-        ? `KEYFRAME | ${cleanShotTitle(activeShot)}`
+        ? `KEYFRAME | ${cleanShotTitle(activeShot, Math.max(1, filteredShots.findIndex((s) => s.id === activeShot.id) + 1))}`
         : `KEYFRAME`;
 
     return [
@@ -670,9 +556,14 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     const sub = imageSubFolderFor(assetCategory);
     const sceneNum = activeShot?.shotNumber || (selectedSceneNum === "all" ? 0 : selectedSceneNum);
     const shotNum = activeShot?.sceneNumber || 0;
+    const charSlug = slugifyPathPart(selectedCharacter, "character");
     const folderPath =
       assetCategory === "keyframe"
         ? `03_images/${sub}/scene_${pad2(sceneNum)}/shot_${pad2(shotNum)}/`
+        : assetCategory === "character_sheet" && selectedCharacter
+        ? activeCharLook
+          ? `03_images/${sub}/${charSlug}/looks/${slugifyPathPart(activeCharLook.label, "look")}/`
+          : `03_images/${sub}/${charSlug}/`
         : `03_images/${sub}/`;
     const frameNumber = assets.filter((a) => a.folderPath === folderPath).length + 1;
     const slugSource =
@@ -692,7 +583,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
 
     const headline =
       assetCategory === "character_sheet"
-        ? `Character: ${selectedCharacter || "Lead"}`
+        ? `Character: ${selectedCharacter || "Lead"}${activeCharLook ? ` — ${activeCharLook.label}` : " (Base)"}`
         : assetCategory === "background"
         ? `Set: ${selectedLocation || "Environment"}`
         : assetCategory === "prop"
@@ -700,7 +591,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         : assetCategory === "banner"
         ? audience.productName || "Film Poster"
         : activeShot
-        ? cleanShotTitle(activeShot)
+        ? cleanShotTitle(activeShot, Math.max(1, filteredShots.findIndex((s) => s.id === activeShot.id) + 1))
         : "Shot Keyframe";
 
     const newAsset: AdAsset = {
@@ -805,7 +696,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     );
 
     try {
-      let promptToSend = assembledPrompt;
+      let promptToSend = expandInlineKeywordTokens(assembledPrompt, audience);
       if (autoTranslateToEn && containsNonLatinScript(promptToSend) && enabledLlmProviders[0]) {
         setApiMessage(
           bn
@@ -834,7 +725,10 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         headers,
         body: JSON.stringify({
           model,
-          prompt: promptToSend,
+          prompt:
+            genMode === "img2img" && refImageDataUrl
+              ? `${promptToSend}${imgPositiveCues.trim() ? `, ${imgPositiveCues.trim()}` : ""} [Image-to-Image Reference Lock: preserve face, identity, and core composition from the attached reference image; transformation strength ${refStrength.toFixed(2)}.]`
+              : `${promptToSend}${imgPositiveCues.trim() ? `, ${imgPositiveCues.trim()}` : ""}`,
           negative_prompt: imgConfig.negativePrompt.trim() || undefined,
           n: 1,
           size: imgConfig.size || sizeForAspectRatio(aspectRatio),
@@ -843,6 +737,15 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
           seed: imgConfig.seed.trim() ? Number(imgConfig.seed.trim()) : undefined,
           quality: imgConfig.quality,
           response_format: "b64_json",
+          ...(genMode === "img2img" && refImageDataUrl
+            ? {
+                image: refImageDataUrl,
+                init_image: refImageDataUrl,
+                image_url: refImageDataUrl,
+                strength: refStrength,
+                reference_mode: "img2img_with_prompt",
+              }
+            : {}),
         }),
       });
 
@@ -928,364 +831,25 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         </div>
       </div>
 
-      {/* Top Cascade: Scene -> Shot -> Provider -> Model -> Test / Generate */}
-      <div className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4 md:grid-cols-12">
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-teal-300">
-            1. {bn ? "সিন" : "Scene"}
-          </label>
-          <select
-            value={selectedSceneNum === "all" ? "all" : String(selectedSceneNum)}
-            onChange={(e) =>
-              setSelectedSceneNum(e.target.value === "all" ? "all" : Number(e.target.value))
-            }
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100"
-          >
-            <option value="all">{bn ? "সব সিন" : "All Scenes"}</option>
-            {sceneNumbers.map((sn) => (
-              <option key={sn} value={String(sn)}>
-                {bn ? `সিন ${sn}` : `SCENE ${sn}`}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-3">
-          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-teal-300">
-            2. {bn ? "শট" : "Shot"}
-          </label>
-          <select
-            value={activeShot?.id || ""}
-            onChange={(e) => setSelectedShotId(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100"
-          >
-            {filteredShots.length === 0 ? (
-              <option value="">{bn ? "কোনো শট নেই" : "No shots yet"}</option>
-            ) : (
-              filteredShots.map((sc) => (
-                <option key={sc.id} value={sc.id}>
-                  {cleanShotTitle(sc)}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        <div className="md:col-span-3">
-          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-teal-300">
-            3. {bn ? "প্রোভাইডার" : "Provider"}
-          </label>
-          <select
-            value={activeProvider?.id || ""}
-            onChange={(e) => setSelectedProviderId(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100"
-          >
-            {imageProviders.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.isCustom ? "[Custom] " : ""}{p.name} {p.tier === "free_local" ? "(FREE)" : `(${formatMoney(p.costPerUnitUsd, currency)})`}{!p.enabled ? " [Off]" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-teal-300">
-            4. {bn ? "মডেল" : "Model"}
-          </label>
-          {availableModels.length > 0 ? (
-            <select
-              value={selectedModelId}
-              onChange={(e) => setSelectedModelId(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100"
-            >
-              {availableModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type="text"
-              value={selectedModelId}
-              onChange={(e) => setSelectedModelId(e.target.value)}
-              placeholder={bn ? "Load Models ক্লিক করুন..." : "Click Load Models..."}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100"
-            />
-          )}
-        </div>
-
-        <div className="flex items-end gap-2 md:col-span-2">
-          <button
-            type="button"
-            onClick={() => void handleLoadLiveModels()}
-            disabled={apiState === "checking" || apiState === "generating"}
-            title={bn ? "API থেকে লাইভ মডেল লোড করুন" : "Load live models from API"}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] font-semibold text-slate-200 hover:border-teal-500/60"
-          >
-            {apiState === "checking" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
-            ) : (
-              <Wifi className="h-3.5 w-3.5 text-teal-400" />
-            )}
-            {bn ? "মডেল লোড" : "Load"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleGenerateImage()}
-            disabled={apiState === "generating"}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-teal-500 px-2.5 py-2 text-[11px] font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-60"
-          >
-            {apiState === "generating" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            Run
-          </button>
-        </div>
-      </div>
-
-      {/* Live API Telemetry Strip */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs ${badgeStyles[apiState]}`}
-      >
-        <div className="flex items-center gap-2">
-          {apiState === "generating" || apiState === "checking" ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : apiState === "success" || apiState === "connected" ? (
-            <CheckCircle2 className="h-3.5 w-3.5" />
-          ) : apiState === "error" ? (
-            <AlertCircle className="h-3.5 w-3.5" />
-          ) : (
-            <Activity className="h-3.5 w-3.5" />
-          )}
-          <span className="font-bold uppercase tracking-wider">{apiState}</span>
-          <span className="opacity-90">
-            {apiMessage ||
-              `${activeProvider?.endpoint || "No endpoint"} · ${
-                bn
-                  ? "API যাচাই করতে Test বা ইমেজ বানাতে Run ক্লিক করুন"
-                  : 'Click "Test" to verify live models or "Run" to generate'
-              }`}
-          </span>
-        </div>
-        <div className="font-mono text-[11px] opacity-85">
-          {apiState === "generating" || apiState === "checking"
-            ? `${elapsedSec.toFixed(1)}s...`
-            : apiLatencyMs !== null
-            ? `${apiLatencyMs}ms`
-            : "—"}
-        </div>
-      </div>
-
+      <ImageGenTopCascade badgeStyles={badgeStyles} activeProvider={activeProvider} activeShot={activeShot} apiLatencyMs={apiLatencyMs} apiMessage={apiMessage} apiState={apiState} availableModels={availableModels} bn={bn} currency={currency} elapsedSec={elapsedSec} filteredShots={filteredShots} handleGenerateImage={handleGenerateImage} handleLoadLiveModels={handleLoadLiveModels} imageProviders={imageProviders} sceneNumbers={sceneNumbers} selectedModelId={selectedModelId} selectedSceneNum={selectedSceneNum} setSelectedModelId={setSelectedModelId} setSelectedProviderId={setSelectedProviderId} setSelectedSceneNum={setSelectedSceneNum} setSelectedShotId={setSelectedShotId} />
       {/* Main Split Builder */}
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left Controls */}
         <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-6">
-          {/* Category Tabs */}
-          <div>
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {bn ? "ডিজাইন ক্যাটাগরি" : "Production Design Category"}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: "character_sheet", label: bn ? "ক্যারেক্টার ডিজাইন" : "Character Design", Icon: User },
-                  { id: "background", label: bn ? "ব্যাকগ্রাউন্ড / সেট" : "Background / Set", Icon: MapPin },
-                  { id: "prop", label: bn ? "হিরো প্রপস" : "Hero Props", Icon: Package },
-                  { id: "keyframe", label: bn ? "শট কীফ্রেম" : "Shot Keyframe", Icon: Film },
-                  { id: "banner", label: bn ? "পোস্টার" : "Poster / Key Art", Icon: LayoutTemplate },
-                ] as const
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setAssetCategory(id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                    assetCategory === id
-                      ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Per-Character Design Picker */}
-          {assetCategory === "character_sheet" && (
-            <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-teal-300">
-                  {bn ? `স্টোরির ক্যারেক্টার (${characters.length})` : `Story Characters (${characters.length})`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleAiDesignPrompt()}
-                  disabled={llmLoading}
-                  className="inline-flex items-center gap-1 rounded-md bg-indigo-500/20 px-2 py-1 text-[10.5px] font-semibold text-indigo-200 hover:bg-indigo-500/30"
-                >
-                  {llmLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                  {bn ? "LLM দিয়ে ডিজাইন প্রম্পট" : "AI Design Prompt"}
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {characters.map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => setSelectedCharacter(ch)}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
-                      selectedCharacter === ch
-                        ? "border-teal-400 bg-teal-500/20 text-teal-200"
-                        : "border-slate-700 bg-slate-900 text-slate-300"
-                    }`}
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-              <div className="flex gap-1.5 pt-1">
-                <input
-                  type="text"
-                  value={newCharacterInput}
-                  onChange={(e) => setNewCharacterInput(e.target.value)}
-                  placeholder={bn ? "নতুন চরিত্র যোগ করুন (যেমন: রীতা - সাংবাদিক)" : "Add character (e.g., Arjun - Journalist)"}
-                  className="flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = newCharacterInput.trim();
-                    if (!v) return;
-                    setCustomCharacters((p) => Array.from(new Set([...p, v])));
-                    setSelectedCharacter(v);
-                    setNewCharacterInput("");
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200"
-                >
-                  <Plus className="h-3 w-3" /> Add
-                </button>
-              </div>
-            </div>
+          <ImageGenPickers assetCategory={assetCategory} setAssetCategory={setAssetCategory} bn={bn} characters={characters} customProps={customProps} handleAiDesignPrompt={handleAiDesignPrompt} handleExtractPropsWithLlm={handleExtractPropsWithLlm} llmLoading={llmLoading} locations={locations} newCharacterInput={newCharacterInput} newPropInput={newPropInput} selectedCharacter={selectedCharacter} selectedLocation={selectedLocation} selectedProp={selectedProp} setCustomCharacters={setCustomCharacters} setCustomProps={setCustomProps} setNewCharacterInput={setNewCharacterInput} setNewPropInput={setNewPropInput} setSelectedCharacter={setSelectedCharacter} setSelectedLocation={setSelectedLocation} setSelectedProp={setSelectedProp} />
+          {assetCategory === "character_sheet" && selectedCharacter && (
+            <CharacterLookVariantPanel
+              bn={bn}
+              characterName={selectedCharacter}
+              characterCard={activeCharCard}
+              selectedLookId={selectedLookId}
+              onSelectLook={handleSelectLook}
+              lockedBaseFaceUrl={lockedBaseFaceUrl}
+              onUploadBaseFace={handleUploadBaseFace}
+              onClearBaseFace={handleClearBaseFace}
+              onReapplyBaseFaceToRef={handleReapplyBaseFaceToRef}
+            />
           )}
-
-          {/* Background / Set Picker */}
-          {assetCategory === "background" && (
-            <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-teal-300">
-                  {bn ? `স্টোরির লোকেশন / সেট (${locations.length})` : `Story Locations / Sets (${locations.length})`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleAiDesignPrompt()}
-                  disabled={llmLoading}
-                  className="inline-flex items-center gap-1 rounded-md bg-indigo-500/20 px-2 py-1 text-[10.5px] font-semibold text-indigo-200 hover:bg-indigo-500/30"
-                >
-                  {llmLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                  {bn ? "LLM দিয়ে সেট প্রম্পট" : "AI Set Prompt"}
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {locations.map((loc) => (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => setSelectedLocation(loc)}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
-                      selectedLocation === loc
-                        ? "border-teal-400 bg-teal-500/20 text-teal-200"
-                        : "border-slate-700 bg-slate-900 text-slate-300"
-                    }`}
-                  >
-                    {loc}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Hero Props Picker */}
-          {assetCategory === "prop" && (
-            <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-teal-300">
-                  {bn ? `হিরো প্রপস (${customProps.length})` : `Hero Props (${customProps.length})`}
-                </span>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleExtractPropsWithLlm()}
-                    disabled={llmLoading}
-                    className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-1 text-[10.5px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
-                  >
-                    {llmLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-                    {bn ? "গল্প থেকে প্রপস বের করুন" : "Extract Props (LLM)"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleAiDesignPrompt()}
-                    disabled={llmLoading || !selectedProp}
-                    className="inline-flex items-center gap-1 rounded-md bg-indigo-500/20 px-2 py-1 text-[10.5px] font-semibold text-indigo-200 hover:bg-indigo-500/30 disabled:opacity-50"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    {bn ? "প্রম্পট বানান" : "AI Prop Prompt"}
-                  </button>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {customProps.length === 0 ? (
-                  <p className="text-[11px] text-slate-400">
-                    {bn
-                      ? 'প্রপস যোগ করুন অথবা "Extract Props (LLM)" ক্লিক করুন।'
-                      : 'Add a prop below or click "Extract Props (LLM)".'}
-                  </p>
-                ) : (
-                  customProps.map((pr) => (
-                    <button
-                      key={pr}
-                      type="button"
-                      onClick={() => setSelectedProp(pr)}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
-                        selectedProp === pr
-                          ? "border-teal-400 bg-teal-500/20 text-teal-200"
-                          : "border-slate-700 bg-slate-900 text-slate-300"
-                      }`}
-                    >
-                      {pr}
-                    </button>
-                  ))
-                )}
-              </div>
-              <div className="flex gap-1.5 pt-1">
-                <input
-                  type="text"
-                  value={newPropInput}
-                  onChange={(e) => setNewPropInput(e.target.value)}
-                  placeholder={bn ? "নতুন প্রপ (যেমন: পুরোনো ডায়েরি, ট্রাম টিকেট)" : "Add prop (e.g., Old Diary, Tram Ticket)"}
-                  className="flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = newPropInput.trim();
-                    if (!v) return;
-                    setCustomProps((p) => Array.from(new Set([...p, v])));
-                    setSelectedProp(v);
-                    setNewPropInput("");
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200"
-                >
-                  <Plus className="h-3 w-3" /> Add
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Aspect Ratio */}
           <div className="grid grid-cols-4 gap-1.5">
             {(["16:9", "9:16", "1:1", "4:5"] as AspectRatio[]).map((r) => (
@@ -1335,85 +899,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
             </select>
           </div>
 
-          {/* Collapsible Image Generation Configuration */}
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60">
-            <button
-              type="button"
-              onClick={() => setShowImageConfig((v) => !v)}
-              className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-semibold text-slate-300 hover:text-teal-300"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Sliders className="h-3.5 w-3.5 text-teal-400" />
-                {bn ? "ইমেজ জেনারেশন কনফিগারেশন" : "Image Generation Config"}
-              </span>
-              <span className="font-mono text-[10px] text-slate-400">
-                {imgConfig.size} · {imgConfig.steps} steps · CFG {imgConfig.cfgScale} {showImageConfig ? "▲" : "▼"}
-              </span>
-            </button>
-            {showImageConfig && (
-              <div className="space-y-2.5 border-t border-slate-800 p-3">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <label className="text-[10px] text-slate-400">
-                    {bn ? "সাইজ" : "Resolution"}
-                    <select
-                      value={imgConfig.size}
-                      onChange={(e) => setImgConfig((c) => ({ ...c, size: e.target.value }))}
-                      className="mt-0.5 w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100"
-                    >
-                      <option value="1024x576">1024x576 (16:9)</option>
-                      <option value="1280x720">1280x720 (HD)</option>
-                      <option value="1024x1024">1024x1024 (1:1)</option>
-                      <option value="720x1280">720x1280 (9:16)</option>
-                      <option value="512x512">512x512 (Fast)</option>
-                    </select>
-                  </label>
-                  <label className="text-[10px] text-slate-400">
-                    Steps
-                    <input
-                      type="number"
-                      min={1}
-                      max={80}
-                      value={imgConfig.steps}
-                      onChange={(e) => setImgConfig((c) => ({ ...c, steps: Math.max(1, Number(e.target.value) || 20) }))}
-                      className="mt-0.5 w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="text-[10px] text-slate-400">
-                    CFG Scale
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      step={0.5}
-                      value={imgConfig.cfgScale}
-                      onChange={(e) => setImgConfig((c) => ({ ...c, cfgScale: Math.max(1, Number(e.target.value) || 6.5) }))}
-                      className="mt-0.5 w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="text-[10px] text-slate-400">
-                    Seed
-                    <input
-                      type="text"
-                      placeholder="random"
-                      value={imgConfig.seed}
-                      onChange={(e) => setImgConfig((c) => ({ ...c, seed: e.target.value.replace(/[^0-9]/g, "") }))}
-                      className="mt-0.5 w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100"
-                    />
-                  </label>
-                </div>
-                <label className="block text-[10px] text-slate-400">
-                  {bn ? "নেগেটিভ প্রম্পট (কী বাদ দেবেন)" : "Negative Prompt (Exclude Artifacts)"}
-                  <input
-                    type="text"
-                    value={imgConfig.negativePrompt}
-                    onChange={(e) => setImgConfig((c) => ({ ...c, negativePrompt: e.target.value }))}
-                    className="mt-0.5 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
-                  />
-                </label>
-              </div>
-            )}
-          </div>
-
+          <ImageGenConfigPanel assets={assets} bibleCharLookOptions={bibleCharLookOptions} bn={bn} genMode={genMode} handleRefImageUpload={handleRefImageUpload} imgConfig={imgConfig} imgPositiveCues={imgPositiveCues} refImageDataUrl={refImageDataUrl} refImageLabel={refImageLabel} refStrength={refStrength} setCustomPrompt={setCustomPrompt} setGenMode={setGenMode} setImgConfig={setImgConfig} setImgPositiveCues={setImgPositiveCues} setRefImageDataUrl={setRefImageDataUrl} setRefImageLabel={setRefImageLabel} setRefStrength={setRefStrength} setShowImageConfig={setShowImageConfig} showImageConfig={showImageConfig} />
           {/* Editable Prompt */}
           <div>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -1485,160 +971,10 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
           </div>
         </div>
 
-        {/* Right Preview + Assembled Output */}
-        <div className="space-y-4 lg:col-span-6">
-          <div className="flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 p-4">
-            {previewImageUrl ? (
-              <img
-                src={previewImageUrl}
-                alt="Generated output"
-                className="max-h-[360px] w-full rounded-lg object-contain"
-              />
-            ) : (
-              <div className="space-y-2 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-800 bg-slate-900">
-                  <ImageIcon className="h-6 w-6 text-teal-400" />
-                </div>
-                <p className="text-sm font-bold text-slate-200">
-                  {assetCategory === "character_sheet"
-                    ? selectedCharacter || (bn ? "ক্যারেক্টার সিলেক্ট করুন" : "Select a Character")
-                    : assetCategory === "background"
-                    ? selectedLocation || (bn ? "লোকেশন সিলেক্ট করুন" : "Select a Location")
-                    : assetCategory === "prop"
-                    ? selectedProp || (bn ? "প্রপ সিলেক্ট করুন" : "Select a Prop")
-                    : activeShot
-                    ? cleanShotTitle(activeShot)
-                    : audience.productName || "ImageGenStudio"}
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  {activeProvider?.name} · {selectedModelId || "default"} · {aspectRatio}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-teal-300">
-                {bn ? "অ্যাসেম্বল্ড প্রম্পট আউটপুট" : "Assembled Prompt Output"}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(assembledPrompt);
-                  setCopiedId("current");
-                  setTimeout(() => setCopiedId(null), 1500);
-                }}
-                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10.5px] text-slate-200"
-              >
-                {copiedId === "current" ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                Copy
-              </button>
-            </div>
-            <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
-              {assembledPrompt}
-            </pre>
-          </div>
-        </div>
+        <ImageGenPreviewPane assetCategory={assetCategory} activeProvider={activeProvider} activeShot={activeShot} aspectRatio={aspectRatio} assembledPrompt={assembledPrompt} audience={audience} bn={bn} copiedId={copiedId} previewImageUrl={previewImageUrl} selectedCharacter={selectedCharacter} selectedLocation={selectedLocation} selectedModelId={selectedModelId} selectedProp={selectedProp} setCopiedId={setCopiedId} />
       </div>
 
-      {/* Saved Design & Frame Library */}
-      <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FolderOpen className="h-4 w-4 text-teal-400" />
-            <h2 className="text-sm font-bold text-slate-100">
-              {bn ? `সেভ করা ডিজাইন ও ফ্রেম (${assets.length})` : `Saved Designs & Frames (${assets.length})`}
-            </h2>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            <button
-              type="button"
-              onClick={() => setFolderFilter("all")}
-              className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
-                folderFilter === "all"
-                  ? "border-teal-500 bg-teal-500/20 text-teal-200"
-                  : "border-slate-700 bg-slate-950 text-slate-400"
-              }`}
-            >
-              All ({assets.length})
-            </button>
-            {folderOptions.map((fp) => (
-              <button
-                key={fp}
-                type="button"
-                onClick={() => setFolderFilter(fp)}
-                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] ${
-                  folderFilter === fp
-                    ? "border-teal-500 bg-teal-500/20 text-teal-200"
-                    : "border-slate-700 bg-slate-950 text-slate-400"
-                }`}
-              >
-                {fp.replace("03_images/", "").replace(/\/$/, "")}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {visibleAssets.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-400">
-            {bn
-              ? "এখনো কোনো ডিজাইন বা কীফ্রেম সেভ হয়নি। উপরে ক্যারেক্টার, ব্যাকগ্রাউন্ড, প্রপ বা শট বেছে জেনারেট করুন।"
-              : "No designs saved yet. Pick a Character, Background, Prop, or Shot Keyframe above."}
-          </p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleAssets.map((asset) => (
-              <div
-                key={asset.id}
-                className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 p-3"
-              >
-                {asset.imageUrl && (
-                  <img
-                    src={asset.imageUrl}
-                    alt={asset.headline}
-                    className="h-32 w-full rounded object-cover"
-                  />
-                )}
-                <div>
-                  <p className="font-mono text-[10px] text-teal-300">
-                    {(asset.folderPath || "03_images/").replace("03_images/", "")}
-                  </p>
-                  <p className="mt-0.5 text-xs font-bold text-slate-100">{asset.headline}</p>
-                  <p className="mt-1 line-clamp-3 font-mono text-[10px] text-slate-400">
-                    {asset.visualPrompt}
-                  </p>
-                </div>
-                <div className="flex items-center justify-between border-t border-slate-800 pt-2">
-                  <span className="text-[10px] text-slate-500">
-                    {asset.providerName || ""} · {asset.aspectRatio}
-                  </span>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(asset.visualPrompt);
-                        setCopiedId(asset.id);
-                        setTimeout(() => setCopiedId(null), 1500);
-                      }}
-                      className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
-                    >
-                      {copiedId === asset.id ? "Copied" : "Copy"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeAssets(assets.filter((a) => a.id !== asset.id))}
-                      className="rounded border border-rose-500/30 p-0.5 text-rose-400 hover:bg-rose-500/15"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+          <ImageGenLibrarySection aspectRatio={aspectRatio} assets={assets} bn={bn} copiedId={copiedId} folderFilter={folderFilter} folderOptions={folderOptions} onChangeAssets={onChangeAssets} onLockBaseFace={handleLockBaseFaceFromAsset} setCopiedId={setCopiedId} setFolderFilter={setFolderFilter} visibleAssets={visibleAssets} />
     </div>
   );
 };

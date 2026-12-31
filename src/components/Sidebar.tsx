@@ -1,6 +1,7 @@
 import React from "react";
 import {
   FolderKanban,
+  Layers,
   Target,
   BookOpen,
   Image as ImageIcon,
@@ -55,6 +56,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: FolderKanban,
     },
     {
+      id: "references",
+      label: language === "bn" ? "রেফারেন্স অ্যানালাইজার" : "Reference Analyzer",
+      desc: language === "bn" ? "ইমেজ, অডিও, ভিডিও ও টেক্সট" : "Image, Audio, Video & Text",
+      icon: Layers,
+    },
+    {
       id: "audience",
       label: dict.navAudience,
       desc: dict.navAudienceDesc,
@@ -65,6 +72,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: dict.navStory,
       desc: dict.navStoryDesc,
       icon: BookOpen,
+    },
+    {
+      id: "cartoon",
+      label: dict.navCartoon,
+      desc: dict.navCartoonDesc,
+      icon: Sparkles,
     },
     {
       id: "ad",
@@ -83,12 +96,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: language === "bn" ? "ভিডিও জেনারেশন" : "Video Gen Studio",
       desc: language === "bn" ? "Veo 3, Kling, Seedance" : "Veo 3, Kling, Seedance",
       icon: Clapperboard,
-    },
-    {
-      id: "cartoon",
-      label: dict.navCartoon,
-      desc: dict.navCartoonDesc,
-      icon: Sparkles,
     },
     {
       id: "editor",

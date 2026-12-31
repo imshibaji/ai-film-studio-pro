@@ -1,0 +1,212 @@
+/* Dark Mode Contrast & Visibility Boost (v1.0.185) */
+html:not(.light) .text-slate-500 {
+  color: #94a3b8 !important;
+}
+html:not(.light) .text-slate-400 {
+  color: #cbd5e1 !important;
+}
+html:not(.light) .border-slate-800 {
+  border-color: #2c3e55 !important;
+}
+html:not(.light) .border-slate-800\/90 {
+  border-color: rgba(44, 62, 85, 0.95) !important;
+}
+html:not(.light) .border-slate-700\/80 {
+  border-color: rgba(71, 85, 105, 0.95) !important;
+}
+html:not(.light) input::placeholder,
+html:not(.light) textarea::placeholder {
+  color: #7c8fa6 !important;
+}
+html:not(.light) .text-teal-200 {
+  color: #a7f3d0 !important;
+}
+html:not(.light) .text-amber-200 {
+  color: #fde68a !important;
+}
+html:not(.light) .text-purple-200 {
+  color: #e9d5ff !important;
+}
+html:not(.light) .text-pink-200 {
+  color: #fbcfe8 !important;
+}
+
+/* v1.2.10: Dark Mode Contrast Polish (Production Bible, Looks, Alerts & Native Selects) */
+html:not(.light) .text-teal-100 {
+  color: #ccfbf1 !important;
+}
+html:not(.light) .text-amber-100 {
+  color: #fef3c7 !important;
+}
+html:not(.light) .text-emerald-200 {
+  color: #a7f3d0 !important;
+}
+html:not(.light) .text-cyan-200 {
+  color: #a5f3fc !important;
+}
+html:not(.light) .text-fuchsia-100 {
+  color: #fae8ff !important;
+}
+html:not(.light) .text-fuchsia-200 {
+  color: #f5d0fe !important;
+}
+html:not(.light) .text-fuchsia-300 {
+  color: #f0abfc !important;
+}
+html:not(.light) .text-rose-200 {
+  color: #fecdd3 !important;
+}
+html:not(.light) .text-rose-300 {
+  color: #fda4af !important;
+}
+html:not(.light) .border-slate-700 {
+  border-color: #3f526a !important;
+}
+html:not(.light) select option,
+html:not(.light) select optgroup {
+  background-color: #0f172a;
+  color: #f1f5f9;
+}
+html:not(.light) input:not(:disabled),
+html:not(.light) textarea:not(:disabled),
+html:not(.light) select:not(:disabled) {
+  color-scheme: dark;
+}
+html:not(.light) button:disabled {
+  cursor: not-allowed;
+}
+
+/* v1.2.11: Day Mode (html.light) Full Contrast, Surfaces & Button Polish */
+html.light .bg-fuchsia-950\/10 {
+  background-color: rgba(253, 244, 255, 0.92) !important;
+}
+html.light .bg-indigo-950\/15 {
+  background-color: rgba(238, 242, 255, 0.92) !important;
+}
+html.light .bg-rose-950\/40 {
+  background-color: rgba(255, 241, 242, 0.96) !important;
+}
+html.light .bg-slate-900\/30,
+html.light .bg-slate-950\/35,
+html.light .bg-slate-950\/55 {
+  background-color: rgba(248, 250, 252, 0.92) !important;
+}
+html.light .text-cyan-100 {
+  color: #155e75 !important;
+}
+
+/* Crisp Day Mode borders for accent buttons, cards, badges & chips */
+html.light .border-teal-400\/50,
+html.light .border-teal-400\/55,
+html.light .border-teal-400\/60,
+html.light .border-teal-500\/45,
+html.light .border-teal-500\/50 {
+  border-color: #0d9488 !important;
+}
+html.light .border-fuchsia-400\/50,
+html.light .border-fuchsia-500\/35,
+html.light .border-fuchsia-500\/50 {
+  border-color: #c026d3 !important;
+}
+html.light .border-amber-400\/60,
+html.light .border-amber-400\/70,
+html.light .border-amber-400\/80,
+html.light .border-amber-500\/45,
+html.light .border-amber-500\/50 {
+  border-color: #d97706 !important;
+}
+html.light .border-emerald-500\/30,
+html.light .border-emerald-500\/35,
+html.light .border-emerald-500\/50,
+html.light .border-emerald-500\/60 {
+  border-color: #059669 !important;
+}
+html.light .border-cyan-500\/30,
+html.light .border-cyan-500\/35,
+html.light .border-cyan-500\/40,
+html.light .border-cyan-500\/45,
+html.light .border-cyan-500\/50 {
+  border-color: #0284c7 !important;
+}
+html.light .border-purple-500\/35,
+html.light .border-purple-500\/40,
+html.light .border-purple-500\/45,
+html.light .border-purple-500\/50 {
+  border-color: #7c3aed !important;
+}
+html.light .border-rose-500\/30,
+html.light .border-rose-500\/35,
+html.light .border-rose-500\/40 {
+  border-color: #e11d48 !important;
+}
+
+/* Crisp Day Mode button states (Copy Prev, Reset, AI Fill, Expand/Collapse, disabled busy) */
+html.light button.bg-slate-800\/80,
+html.light button.bg-slate-800,
+html.light button.bg-slate-900\/90 {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
+}
+html.light button.bg-slate-800\/80:hover:not(:disabled),
+html.light button.bg-slate-800:hover:not(:disabled),
+html.light button.bg-slate-900\/90:hover:not(:disabled) {
+  background-color: #e2e8f0 !important;
+  border-color: #0f766e !important;
+  color: #0f766e !important;
+}
+html.light button.disabled\:bg-amber-500\/25:disabled {
+  background-color: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+  opacity: 1 !important;
+}
+html.light button:disabled {
+  opacity: 0.55;
+}
+html.light select option,
+html.light select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+html.light input:not(:disabled),
+html.light textarea:not(:disabled),
+html.light select:not(:disabled) {
+  color-scheme: light;
+}
+/* Ensure nested slate-900 inputs inside Look Variant cards stay bright white with readable text in Day Mode */
+html.light input.bg-slate-900,
+html.light select.bg-slate-900,
+html.light textarea.bg-slate-900,
+html.light input.bg-slate-950,
+html.light select.bg-slate-950,
+html.light textarea.bg-slate-950 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+html.light input.text-teal-100,
+html.light input.text-teal-200,
+html.light input.text-emerald-200,
+html.light input.text-rose-200,
+html.light input.text-amber-200,
+html.light input.text-sky-200 {
+  color: #0f172a !important;
+}
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* v1.2.42: Fill remaining Day Mode accent text coverage */
+html.light .text-yellow-200 {
+  color: #854d0e !important;
+}
+html.light .text-orange-200 {
+  color: #9a3412 !important;
+}
+html.light .text-blue-200 {
+  color: #1e40af !important;
+}
+html.light .text-red-200 {
+  color: #991b1b !important;
+}

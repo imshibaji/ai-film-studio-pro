@@ -404,3 +404,50 @@ export async function loadGlobalApiProviders(): Promise<string | null> {
 export async function deleteDiskPath(targetPath: string): Promise<string> {
   return invoke<string>("delete_path", { targetPath });
 }
+
+export async function copyFileToDir(
+  sourcePath: string,
+  destDir: string,
+  newName?: string
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Desktop file copy requires Tauri runtime.");
+  }
+  return invoke<string>("copy_file_to_dir", {
+    sourcePath,
+    destDir,
+    newName: newName ?? null,
+  });
+}
+
+export interface FolderMergeReport {
+  status: string;
+  moved_files: number;
+  skipped_conflicts: number;
+  message: string;
+}
+
+export async function safeRenameOrMergeDir(
+  oldPath: string,
+  newPath: string
+): Promise<FolderMergeReport> {
+  if (!isTauriRuntime()) {
+    throw new Error("Safe folder rename/merge requires Tauri desktop runtime.");
+  }
+  return invoke<FolderMergeReport>("safe_rename_or_merge_dir", {
+    oldPath,
+    newPath,
+  });
+}
+
+export async function isDirectoryPath(targetPath: string): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("is_directory_path", { path: targetPath });
+}
+
+export async function extractPdfText(filePath: string): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("PDF text extraction requires the desktop Tauri app.");
+  }
+  return invoke<string>("extract_pdf_text", { filePath });
+}

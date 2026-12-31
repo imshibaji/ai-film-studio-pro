@@ -1,3 +1,4 @@
+import { createBlankProjectManifestJson } from "../utils/blankProject";
 import React, { useRef, useState } from "react";
 import {
   X,
@@ -50,11 +51,10 @@ const FOLDER_STRUCTURE_PREVIEW = [
   "04_audio/sfx/",
   "05_video_clips/raw_clips/",
   "05_video_clips/end_frames/",
-  "06_storybook_flipbook/storybook_pdf/",
-  "06_storybook_flipbook/flipbook_pages/",
   "07_exports/subtitles/",
   "07_exports/renders/",
   "08_scripts/",
+  "09_references/",
   "project.json",
 ];
 
@@ -85,18 +85,20 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
     setStatusMsg(null);
     try {
       if (nativeMode) {
+        const freshManifest = createBlankProjectManifestJson(newName.trim() || "Untitled Project");
         const info = await createProjectWorkspace(
           baseDir,
           newName,
-          getManifestJson()
+          freshManifest
         );
-        onProjectActivated(info.project_name, info.project_path);
+        onProjectActivated(info.project_name, info.project_path, freshManifest);
         setLoadPath(info.project_path);
         setStatusMsg(
           `Created "${info.project_name}" with ${info.created_folders.length} folders at ${info.project_path}`
         );
       } else {
-        onProjectActivated(newName.trim() || "Untitled Project", null);
+        const cleanTitle = newName.trim() || "Untitled Project";
+        onProjectActivated(cleanTitle, null, createBlankProjectManifestJson(cleanTitle));
         setStatusMsg(
           language === "bn"
             ? "ওয়েব প্রিভিউ মোডে নতুন প্রজেক্ট নাম সেট হয়েছে। হার্ডডিস্কে ফোল্ডার তৈরি করতে Tauri ডেস্কটপ অ্যাপ (`npm run tauri:dev`) ব্যবহার করুন অথবা `project.json` ডাউনলোড করুন।"

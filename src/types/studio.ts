@@ -4,6 +4,7 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export type StudioTab =
   | "projects"
+  | "references"
   | "audience"
   | "story"
   | "ad"
@@ -24,6 +25,17 @@ export type ProductionFormat =
 
 export type AspectRatio = "16:9" | "9:16" | "1:1" | "4:5";
 
+export interface CharacterLookVariant {
+  id: string;
+  label: string;
+  wardrobe: string;
+  positiveNotes?: string;
+  negativeNotes?: string;
+  poseAction?: string;
+  voiceStyle?: string;
+  linkedProps?: string;
+}
+
 export interface CharacterCard {
   id: string;
   name: string;
@@ -31,6 +43,7 @@ export interface CharacterCard {
   wardrobe: string;
   personality: string;
   visualSignature: string;
+  looks?: CharacterLookVariant[];
 }
 
 export interface EnvironmentCard {
@@ -89,6 +102,7 @@ export interface DialogueLine {
   speaker: string;
   emotion: string;
   action?: string;
+  lookLabel?: string;
   language?: "en" | "bn" | "hi" | "multi";
   text: string;
 }
@@ -101,6 +115,8 @@ export interface ShotDivision {
   suggestedScenes: number;
   camera: string;
   beat: string;
+  sceneDetails?: string;
+  attachedKeywords?: string[];
   lookOverride?: string;
 }
 
@@ -109,6 +125,8 @@ export interface StoryScene {
   sceneNumber: number;
   shotNumber?: number;
   title: string;
+  shotDetails?: string;
+  attachedKeywords?: string[];
   location: string;
   visualPrompt: string;
   cameraMove: string;
@@ -291,6 +309,6 @@ export interface TauriCommandResult {
   output_path?: string | null;
 }
 
-export const APP_VERSION = "1.0.162";
+export const APP_VERSION = "1.2.67";
 export const APP_NAME = "AI Film Studio Pro";
 export const USD_TO_INR_RATE = 92.86;

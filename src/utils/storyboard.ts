@@ -208,6 +208,157 @@ export function getBibleMatchesForShot(
   };
 }
 
+
+/**
+ * Expand pseudo-keyword chip tokens (e.g. "Look: Piyali (Bridal)", "Prop: Comfy Bed",
+ * "Env: Bedroom", "Char: Ashok") into their FULL Production Bible details so image,
+ * background, video, and LLM prompts receive the complete descriptions behind every chip.
+ */
+export function expandAttachedKeywords(
+  keywords: string[],
+  audience: AudienceProfile
+): string[] {
+  if (!keywords || keywords.length === 0) return [];
+  const chars = audience.characterCards || [];
+  const envs = audience.environmentCards || [];
+  const props = audience.propCards || [];
+
+  return keywords
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((kw) => {
+      // 1. Look: <CharName> (<LookLabel>)
+      const lookMatch = kw.match(/^Look:\s*(.+?)\s*\((.+?)\)\s*$/i);
+      if (lookMatch) {
+        const chName = lookMatch[1].trim().toLowerCase();
+        const lkName = lookMatch[2].trim().toLowerCase();
+        const ch = chars.find((c) => (c.name || "").trim().toLowerCase() === chName);
+        if (ch) {
+          const lk = (ch.looks || []).find(
+            (l) => (l.label || "").trim().toLowerCase() === lkName
+          );
+          if (lk) {
+            const parts: string[] = [];
+            if ((lk.wardrobe || "").trim()) parts.push(lk.wardrobe.trim());
+            const baseId = [ch.ageBuild, ch.visualSignature]
+              .map((x) => (x || "").trim())
+              .filter(Boolean)
+              .join(", ");
+            if (baseId) parts.push(`Identity LOCKED: ${baseId}`);
+            if ((lk.positiveNotes || "").trim()) parts.push(`Positive: ${lk.positiveNotes!.trim()}`);
+            if ((lk.negativeNotes || "").trim()) parts.push(`Negative/Drawbacks: ${lk.negativeNotes!.trim()}`);
+            if ((lk.poseAction || "").trim()) parts.push(`Pose/Action: ${lk.poseAction!.trim()}`);
+            if ((lk.voiceStyle || "").trim()) parts.push(`Voice: ${lk.voiceStyle!.trim()}`);
+            if ((lk.linkedProps || "").trim()) parts.push(`Linked Props: ${lk.linkedProps!.trim()}`);
+            if (parts.length > 0) return `${kw} — ${parts.join(" | ")}`;
+          }
+        }
+        return kw;
+      }
+
+      // 2. Char: <CharName>
+      const charMatch = kw.match(/^Char(?:acter)?:\s*(.+?)\s*$/i);
+      if (charMatch) {
+        const chName = charMatch[1].trim().toLowerCase();
+        const ch = chars.find((c) => (c.name || "").trim().toLowerCase() === chName);
+        if (ch) {
+          const parts = [
+            ch.ageBuild,
+            ch.visualSignature,
+            ch.wardrobe ? `Default Wardrobe: ${ch.wardrobe}` : "",
+            ch.personality ? `Personality: ${ch.personality}` : "",
+          ]
+            .map((x) => (x || "").trim())
+            .filter(Boolean);
+          if (parts.length > 0) return `${kw} — ${parts.join(" | ")}`;
+        }
+        return kw;
+      }
+
+      // 3. Env: <EnvName>
+      const envMatch = kw.match(/^Env(?:ironment)?:\s*(.+?)\s*$/i);
+      if (envMatch) {
+        const evName = envMatch[1].trim().toLowerCase();
+        const ev = envs.find((e) => (e.name || "").trim().toLowerCase() === evName);
+        if (ev) {
+          const parts = [ev.timeOfDay, ev.weatherMood, ev.lightingDetails]
+            .map((x) => (x || "").trim())
+            .filter(Boolean);
+          if (parts.length > 0) return `${kw} — ${parts.join(" | ")}`;
+        }
+        return kw;
+      }
+
+      // 4. Prop: <PropName>
+      const propMatch = kw.match(/^Prop:\s*(.+?)\s*$/i);
+      if (propMatch) {
+        const prName = propMatch[1].trim().toLowerCase();
+        const pr = props.find((p) => (p.name || "").trim().toLowerCase() === prName);
+        if (pr) {
+          const parts = [
+            pr.materialColor,
+            pr.conditionEra,
+            pr.usedBy ? `Used by: ${pr.usedBy}` : "",
+          ]
+            .map((x) => (x || "").trim())
+            .filter(Boolean);
+          if (parts.length > 0) return `${kw} — ${parts.join(" | ")}`;
+        }
+        return kw;
+      }
+
+      return kw;
+    });
+}
+
+
+/**
+ * Scan ANY prompt string (Story Book, Comic, Image, Audio, Video) for inline pseudo-keyword
+ * tokens ("Look: Char (Label)", "Char: Name", "Env: Name", "Prop: Name") and automatically
+ * append their FULL Production Bible details (deduplicated) so existing prompts that already
+ * contain short keyword tokens automatically carry the complete data behind them.
+ */
+export function expandInlineKeywordTokens(
+  text: string,
+  audience?: AudienceProfile,
+  extraKeywords?: string[]
+): string {
+  if (!audience) return text;
+  const found = new Set<string>(extraKeywords || []);
+  const src = text || "";
+
+  // Match Look: Name (Label)
+  for (const m of src.matchAll(/\bLook:\s*([^,\n|.;]+?\([^)\n]+\))/gi)) {
+    found.add(`Look: ${m[1].trim()}`);
+  }
+  // Match Prop: Name
+  for (const m of src.matchAll(/\bProp:\s*([^,\n|.;—]+)/gi)) {
+    const nm = m[1].trim();
+    if (nm) found.add(`Prop: ${nm}`);
+  }
+  // Match Env: Name / Environment: Name
+  for (const m of src.matchAll(/\b(?:Env|Environment):\s*([^,\n|.;—]+)/gi)) {
+    const nm = m[1].trim();
+    if (nm) found.add(`Env: ${nm}`);
+  }
+  // Match Char: Name / Character: Name
+  for (const m of src.matchAll(/\b(?:Char|Character):\s*([^,\n|.;—]+)/gi)) {
+    const nm = m[1].trim();
+    if (nm) found.add(`Char: ${nm}`);
+  }
+
+  if (found.size === 0) return text;
+  const expanded = expandAttachedKeywords(Array.from(found), audience).filter(
+    (line) => line.includes(" — ")
+  );
+  if (expanded.length === 0) return text;
+
+  const missing = expanded.filter((line) => !src.includes(line));
+  if (missing.length === 0) return text;
+
+  return `${src}\n\n[Expanded Production Bible Details from Keywords — translate any non-English words literally into pure English for visual/image/video prompts]: ${missing.join(" || ")}`;
+}
+
 export function buildDetailedStoryboardMarkdown(
   scenes: StoryScene[],
   audience: AudienceProfile,
@@ -244,6 +395,7 @@ export function buildDetailedStoryboardMarkdown(
   const sfxTableRows: string[] = [];
   const shotLabels = computeSceneShotLabels(orderedScenes);
   let cursor = 0;
+  let lastRenderedSceneNum: number | null = null;
 
   orderedScenes.forEach((sc, idx) => {
     const dur = sc.durationSec || 5;
@@ -273,10 +425,59 @@ export function buildDetailedStoryboardMarkdown(
       `| ${shortTag} | \`${startTc}–${endTc}\` | ${sfxHint} | -18 dB |`
     );
 
+    const parentDiv =
+      sc.shotNumber && sc.shotNumber >= 1
+        ? shotDivisions.find((d) => d.shotNumber === sc.shotNumber)
+        : undefined;
+    const shotLook = (sc.lookOverride || "").trim();
+    const sceneLook = (parentDiv?.lookOverride || "").trim();
+    const lookDetail = shotLook
+      ? `${shotLook} *(Shot Override)*`
+      : sceneLook
+      ? `${sceneLook} *(Scene Look)*`
+      : "Default (Inherited from Global Production Bible)";
+    const motionDetail = (sc.characterMotion || "").trim() || "Default natural acting & pose";
+
+    if (lastRenderedSceneNum !== lbl.sceneNum) {
+      lastRenderedSceneNum = lbl.sceneNum;
+      const scTitle = (parentDiv?.act || "").trim();
+      lines.push(
+        scTitle
+          ? `## Scene ${lbl.sceneNum}: ${scTitle}`
+          : `## Scene ${lbl.sceneNum}`
+      );
+      if ((parentDiv?.sceneDetails || "").trim()) {
+        lines.push(`- **Scene Details:** ${(parentDiv?.sceneDetails || "").trim()}`);
+      }
+      if ((parentDiv?.lookOverride || "").trim()) {
+        lines.push(`- **Scene Look:** ${(parentDiv?.lookOverride || "").trim()}`);
+      }
+      if ((parentDiv?.attachedKeywords || []).length > 0) {
+        lines.push(`- **Scene Tags / Props:** ${(parentDiv?.attachedKeywords || []).join(", ")}`);
+      }
+      lines.push("");
+    }
     lines.push(`### ${cleanHeading}`);
+    if ((parentDiv?.sceneDetails || "").trim()) {
+      lines.push(`- **Scene Details:** ${(parentDiv?.sceneDetails || "").trim()}`);
+    }
+    if ((parentDiv?.lookOverride || "").trim()) {
+      lines.push(`- **Scene Look:** ${(parentDiv?.lookOverride || "").trim()}`);
+    }
+    if ((sc.shotDetails || "").trim()) {
+      lines.push(`- **Shot Details:** ${(sc.shotDetails || "").trim()}`);
+    }
+    const mergedKeywords = Array.from(new Set([...(parentDiv?.attachedKeywords || []), ...(sc.attachedKeywords || [])]));
+    const expandedKeywords = expandAttachedKeywords(mergedKeywords, audience);
+    if (mergedKeywords.length > 0) {
+      lines.push(`- **Attached Keywords:** ${mergedKeywords.join(", ")}`);
+      lines.push(`- **Attached Keyword Details (Used in Prompts):** ${expandedKeywords.join(" || ")}`);
+    }
     lines.push(`- **Timecode:** \`${startTc} – ${endTc}\` (${dur}s)`);
     lines.push(`- **Location / Environment:** ${sc.location || audience.environment || "TBD"}`);
     lines.push(`- **Camera Move & Video Spec:** ${sc.cameraMove || "Slow Dolly In"} · 24fps · ${audience.format}`);
+    lines.push(`- **Character Motion / Acting / Pose:** ${motionDetail}`);
+    lines.push(`- **Look / Wardrobe:** ${lookDetail}`);
     lines.push(
       `- **Continuity Hook:** ${
         idx === 0
@@ -292,13 +493,19 @@ export function buildDetailedStoryboardMarkdown(
           `Scene ${orderedScenes[idx - 1].shotNumber || 1} · Shot ${orderedScenes[idx - 1].sceneNumber}`
         : "";
     const dlgActions = sc.dialogues
-      .map((d) => (d.action?.trim() ? `${d.speaker}: ${d.action.trim()}` : ""))
+      .map((d) => {
+        const who = `${d.speaker}${d.lookLabel?.trim() ? ` [${d.lookLabel.trim()}]` : ""}`;
+        if (d.action?.trim()) return `${who}: ${d.action.trim()}`;
+        if (d.lookLabel?.trim()) return `${who}`;
+        return "";
+      })
       .filter(Boolean)
       .join("; ");
     const actionCue = dlgActions ? ` Acting beats: ${dlgActions}.` : "";
-    const continuityLock = prevLbl
-      ? ` Strict continuity lock: match character face, hair, wardrobe, props, room layout, time of day, lighting direction, and color grade from ${prevLbl} Last Frame.`
-      : " Establish consistent character appearance, wardrobe, lighting direction, color grade, and set layout from Production Bible for all following shots.";
+    const faceLock = " Direct literal fidelity: render ONLY the exact specified props, keywords, background/environment details, and actions as translated literally into English (zero invented additions or changes). Identity lock: keep exact same face, facial structure, eyes, skin tone, age, build, and hair from base Character Sheet even when outfit/look changes. Express BOTH look advantages and look disadvantages/negative traits in pose, expression, and mood (separate from graphical render negative_prompt).";
+    const continuityLock = (prevLbl
+      ? ` Strict continuity lock: match character face, hair, props, room layout, time of day, lighting direction, and color grade from ${prevLbl} Last Frame (use fixed Background Plate).`
+      : " Establish consistent character face/identity, background plate, lighting direction, color grade, and set layout from Production Bible for all following shots.") + faceLock;
 
     const bibleMatch = getBibleMatchesForShot(sc, audience, shotDivisions);
     const hasInlineLock = /\[Bible Lock:/i.test(sc.visualPrompt || "");
@@ -308,17 +515,32 @@ export function buildDetailedStoryboardMarkdown(
       : sc.visualPrompt;
     const effectiveBibleSuffix = bibleMatch.lockClause ? ` ${bibleMatch.lockClause}` : liveBibleSuffix;
 
+    const rawSceneDetails = (parentDiv?.sceneDetails || "").trim();
+    const isAsciiSceneDetails = rawSceneDetails.length > 0 && /^[\x20-\x7E\r\n\t]+$/.test(rawSceneDetails);
+    const sceneDetailsCue =
+      isAsciiSceneDetails && !cleanedVisual.toLowerCase().includes(rawSceneDetails.toLowerCase().slice(0, 28))
+        ? ` Scene context: ${rawSceneDetails.replace(/[.]+$/, "")}.`
+        : "";
+    const rawShotDetails = (sc.shotDetails || "").trim();
+    const isAsciiDetails = rawShotDetails.length > 0 && /^[\x20-\x7E\r\n\t]+$/.test(rawShotDetails);
+    const detailsCue =
+      sceneDetailsCue +
+      (isAsciiDetails && !cleanedVisual.toLowerCase().includes(rawShotDetails.toLowerCase().slice(0, 28))
+        ? ` Shot beat: ${rawShotDetails.replace(/[.]+$/, "")}.`
+        : "");
+
     lines.push("**Image / Keyframe Prompt:**");
     lines.push("```text");
+    const kwCue = expandedKeywords.length > 0 ? ` Attached keyword details (render literally): ${expandedKeywords.join(" || ")}.` : "";
     lines.push(
-      `${cleanedVisual}. Setting: ${sc.location}. Camera: ${sc.cameraMove}.${motionCue}${actionCue}${effectiveBibleSuffix}${continuityLock}`
+      `${cleanedVisual}.${detailsCue}${kwCue} Setting: ${sc.location}. Camera: ${sc.cameraMove}.${motionCue}${actionCue}${effectiveBibleSuffix}${continuityLock}`
     );
     lines.push("```");
     lines.push("");
     lines.push("**Video Generation Prompt (Image-to-Video):**");
     lines.push("```text");
     lines.push(
-      `Animate keyframe smoothly over ${dur}s (${sc.cameraMove}). ${cleanedVisual}.${motionCue}${actionCue}${effectiveBibleSuffix} Natural physics, steady cinematic lighting, 24fps.${
+      `Animate keyframe smoothly over ${dur}s (${sc.cameraMove}). ${cleanedVisual}.${detailsCue}${kwCue}${motionCue}${actionCue}${effectiveBibleSuffix} Natural physics, steady cinematic lighting, 24fps.${
         prevLbl ? ` Seamless transition from ${prevLbl} Last Frame with zero visual jump.` : ""
       }`
     );
@@ -326,7 +548,7 @@ export function buildDetailedStoryboardMarkdown(
     lines.push("");
     lines.push("**Audio Cues (Music & SFX):**");
     lines.push(`- **Music / BGM Cue:** ${bgmMood} (${tone})`);
-    lines.push(`- **SFX Cue:** ${sfxHint}`);
+    lines.push(`- **SFX Cue:** ${sfxHint}${mergedKeywords.length > 0 ? ` (ground ambience/foley for: ${mergedKeywords.join(", ")})` : ""}`);
     lines.push("");
     lines.push("**Dialogue Box:**");
     if (sc.dialogues.length === 0) {

@@ -1,0 +1,782 @@
+/* Day (Light) Mode Palette Overrides */
+html.light .bg-slate-950,
+html.light .bg-slate-950\/95,
+html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/75,
+html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/50 {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-slate-900,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/70,
+html.light .bg-slate-900\/60,
+html.light .bg-slate-900\/40 {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-800\/90,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/70 {
+  border-color: #e2e8f0 !important;
+}
+
+html.light .border-slate-700,
+html.light .border-slate-700\/80 {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+html.light .text-slate-100 {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+
+html.light .text-teal-200 {
+  color: #0f766e !important;
+}
+
+html.light .text-teal-300 {
+  color: #0d9488 !important;
+}
+
+html.light .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html.light .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.light .text-cyan-300 {
+  color: #0e7490 !important;
+}
+
+html.light .text-rose-200 {
+  color: #be123c !important;
+}
+
+/* Keep explicit dark preview canvases readable in Day mode */
+html.light .keep-dark-surface {
+  color: #f8fafc !important;
+}
+
+html.light input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html.light input.text-teal-200,
+html.light input.text-teal-300,
+html.light select,
+html.light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8 !important;
+  -webkit-text-fill-color: #94a3b8 !important;
+}
+
+html.light header {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light aside {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+
+/* Clean Left Sidebar Navigation in Day (Light) Mode — mirrors Dark mode balance */
+html.light aside {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light aside nav button {
+  color: #334155 !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+html.light aside nav button:hover {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light aside nav button[data-active="true"] {
+  background-color: rgba(20, 184, 166, 0.10) !important;
+  border-color: rgba(20, 184, 166, 0.30) !important;
+  color: #0f172a !important;
+  box-shadow: none !important;
+}
+
+html.light aside nav button[data-active="true"] > span:first-child {
+  background-color: #14b8a6 !important;
+  color: #ffffff !important;
+}
+
+html.light aside nav button:not([data-active="true"]) > span:first-child {
+  background-color: #f1f5f9 !important;
+  color: #64748b !important;
+}
+
+html.light aside nav button .text-slate-500 {
+  color: #64748b !important;
+}
+
+html.light aside nav button[data-active="true"] .text-slate-500 {
+  color: #64748b !important;
+}
+
+html.light .bg-teal-500\/12 {
+  background-color: rgba(20, 184, 166, 0.10) !important;
+}
+
+/* Print-to-PDF rules for Comic / Cartoon Book page editor */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-comic-page {
+    display: block !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border: 2px solid #0f172a !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    page-break-inside: avoid;
+  }
+}
+
+/* VS Code-style Integrated Terminal (always dark, crisp ANSI colors) */
+.vscode-terminal-shell,
+html.light .vscode-terminal-shell {
+  background-color: #0b1118 !important;
+  color: #e2e8f0 !important;
+}
+.vscode-terminal-shell .xterm {
+  padding: 6px 8px;
+  height: 100%;
+}
+.vscode-terminal-shell .xterm-viewport {
+  background-color: #0b1118 !important;
+  overflow-y: auto !important;
+}
+
+/* Keep VS Code Explorer search input & code editor dark even in Day mode */
+html.light .keep-dark-surface input,
+html.light .keep-dark-surface textarea {
+  background-color: #0d1117 !important;
+  color: #e2e8f0 !important;
+  -webkit-text-fill-color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+html.light .keep-dark-surface input::placeholder {
+  color: #64748b !important;
+  -webkit-text-fill-color: #64748b !important;
+}
+
+/* Bulletproof VS Code Workbench contrast in both Night and Day modes */
+html.light .vscode-workbench,
+.vscode-workbench {
+  background-color: #1e1e1e !important;
+  color: #cccccc !important;
+}
+html.light .vscode-workbench .vscode-sidebar,
+.vscode-workbench .vscode-sidebar {
+  background-color: #181818 !important;
+  border-color: #2b2b2b !important;
+}
+html.light .vscode-workbench .vscode-titlebar,
+.vscode-workbench .vscode-titlebar {
+  background-color: #252526 !important;
+  border-color: #2b2b2b !important;
+  color: #cccccc !important;
+}
+html.light .vscode-workbench .vscode-tree-item,
+.vscode-workbench .vscode-tree-item {
+  color: #d4d4d4 !important;
+  background-color: transparent !important;
+}
+html.light .vscode-workbench .vscode-tree-item:hover,
+.vscode-workbench .vscode-tree-item:hover {
+  background-color: #2a2d2e !important;
+  color: #ffffff !important;
+}
+html.light .vscode-workbench .vscode-tree-item[data-selected="true"],
+.vscode-workbench .vscode-tree-item[data-selected="true"] {
+  background-color: #04395e !important;
+  color: #ffffff !important;
+}
+html.light .vscode-workbench input[type="text"],
+.vscode-workbench input[type="text"] {
+  background-color: #2d2d30 !important;
+  color: #e5e7eb !important;
+  -webkit-text-fill-color: #e5e7eb !important;
+  border-color: #3c3c3c !important;
+}
+html.light .vscode-workbench input[type="text"]::placeholder,
+.vscode-workbench input[type="text"]::placeholder {
+  color: #8c8c8c !important;
+  -webkit-text-fill-color: #8c8c8c !important;
+}
+
+/* =====================================================================
+   Cross-Platform Form Control Normalization (macOS WKWebView, Windows WebView2, Linux WebKitGTK)
+   Ensures identical height, alignment, chevron icons, checkboxes, radios, sliders & focus rings.
+   ===================================================================== */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.xterm-helper-textarea),
+select,
+textarea {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  font-family: inherit;
+  box-sizing: border-box;
+  line-height: 1.4;
+  border-radius: 0.5rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.xterm-helper-textarea):focus,
+select:focus,
+textarea:focus {
+  outline: none !important;
+  border-color: #14b8a6 !important;
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.22) !important;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Uniform single-line input & select height (34px floor) outside compact inline editors */
+input[type="text"]:not(.bg-transparent),
+input[type="password"],
+input[type="number"],
+input[type="url"],
+input[type="email"],
+input[type="search"],
+select {
+  min-height: 34px;
+  vertical-align: middle;
+}
+
+/* Custom uniform chevron arrow on all <select> dropdowns */
+select {
+  padding-right: 2rem !important;
+  cursor: pointer;
+  background-repeat: no-repeat !important;
+  background-position: right 0.6rem center !important;
+  background-size: 14px 14px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+}
+
+html.light select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+}
+
+select option {
+  background-color: #0f172a;
+  color: #f1f5f9;
+}
+
+html.light select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Remove mismatched native number spinners across WebKit/Chromium */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Uniform custom Checkboxes (16x16px, crisp SVG check, identical on all OS) */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  border-radius: 4px;
+  border: 1.5px solid #475569;
+  background-color: #0f172a;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+html.light input[type="checkbox"] {
+  border-color: #94a3b8;
+  background-color: #ffffff;
+}
+
+input[type="checkbox"]:checked {
+  background-color: #14b8a6 !important;
+  border-color: #14b8a6 !important;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 11px 11px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2302131d' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.35);
+}
+
+/* Uniform custom Radio Buttons */
+input[type="radio"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  border-radius: 9999px;
+  border: 1.5px solid #475569;
+  background-color: #0f172a;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+html.light input[type="radio"] {
+  border-color: #94a3b8;
+  background-color: #ffffff;
+}
+
+input[type="radio"]:checked {
+  border-color: #14b8a6 !important;
+  background-color: #14b8a6 !important;
+  box-shadow: inset 0 0 0 3px #0f172a;
+}
+
+html.light input[type="radio"]:checked {
+  box-shadow: inset 0 0 0 3px #ffffff;
+}
+
+/* Uniform Range Sliders (e.g. zoom / timeline scrub / volume) */
+input[type="range"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #334155;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+html.light input[type="range"] {
+  background: #cbd5e1;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #14b8a6;
+  border: 2px solid #0f172a;
+  cursor: pointer;
+}
+
+html.light input[type="range"]::-webkit-slider-thumb {
+  border-color: #ffffff;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #14b8a6;
+  border: 2px solid #0f172a;
+  cursor: pointer;
+}
+
+/* Preserve clean zero-chrome search input inside VS Code Workbench */
+.vscode-workbench input[type="text"].border-0,
+html.light .vscode-workbench input[type="text"].border-0 {
+  min-height: 20px !important;
+  box-shadow: none !important;
+  border: none !important;
+  background-color: transparent !important;
+}
+
+/* Cohesive Terminal Panel & Buttons (zero white-box bleed in Day mode) */
+.vscode-terminal-panel,
+html.light .vscode-terminal-panel {
+  background-color: #0b1118 !important;
+  border-color: #1e293b !important;
+  color: #e2e8f0 !important;
+}
+.vscode-terminal-panel .term-header,
+html.light .vscode-terminal-panel .term-header {
+  background-color: #0f1722 !important;
+  border-color: #1e293b !important;
+}
+.vscode-terminal-panel .term-btn,
+html.light .vscode-terminal-panel .term-btn {
+  background-color: #16202e !important;
+  border-color: #2c3b4f !important;
+  color: #cbd5e1 !important;
+}
+.vscode-terminal-panel .term-btn:hover,
+html.light .vscode-terminal-panel .term-btn:hover {
+  background-color: #1e2c3f !important;
+  border-color: #14b8a6 !important;
+  color: #5eead4 !important;
+}
+.vscode-terminal-panel .term-btn-accent,
+html.light .vscode-terminal-panel .term-btn-accent {
+  background-color: rgba(20, 184, 166, 0.14) !important;
+  border-color: rgba(20, 184, 166, 0.42) !important;
+  color: #5eead4 !important;
+}
+.vscode-terminal-panel .term-btn-accent:hover,
+html.light .vscode-terminal-panel .term-btn-accent:hover {
+  background-color: rgba(20, 184, 166, 0.24) !important;
+  color: #99f6e4 !important;
+}
+.vscode-terminal-panel .term-btn-danger:hover,
+html.light .vscode-terminal-panel .term-btn-danger:hover {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(244, 63, 94, 0.45) !important;
+  color: #fda4af !important;
+}
+.vscode-terminal-panel .term-tab,
+html.light .vscode-terminal-panel .term-tab {
+  color: #94a3b8 !important;
+  border-bottom-color: transparent !important;
+}
+.vscode-terminal-panel .term-tab:hover,
+html.light .vscode-terminal-panel .term-tab:hover {
+  color: #e2e8f0 !important;
+}
+.vscode-terminal-panel .term-tab[data-active="true"],
+html.light .vscode-terminal-panel .term-tab[data-active="true"] {
+  color: #5eead4 !important;
+  border-bottom-color: #14b8a6 !important;
+}
+.vscode-terminal-panel .term-sidebar,
+html.light .vscode-terminal-panel .term-sidebar {
+  background-color: #0d141d !important;
+  border-color: #1e293b !important;
+}
+.vscode-terminal-panel .term-shell-item,
+html.light .vscode-terminal-panel .term-shell-item {
+  background-color: transparent !important;
+  color: #94a3b8 !important;
+}
+.vscode-terminal-panel .term-shell-item:hover,
+html.light .vscode-terminal-panel .term-shell-item:hover {
+  background-color: #16202e !important;
+  color: #e2e8f0 !important;
+}
+.vscode-terminal-panel .term-shell-item[data-active="true"],
+html.light .vscode-terminal-panel .term-shell-item[data-active="true"] {
+  background-color: rgba(20, 184, 166, 0.16) !important;
+  color: #99f6e4 !important;
+  box-shadow: inset 2px 0 0 #14b8a6;
+}
+.vscode-terminal-panel .term-cwd,
+html.light .vscode-terminal-panel .term-cwd {
+  color: #64748b !important;
+}
+
+/* === FFmpeg Modal High-Contrast Day Mode Fixes (v1.0.28) === */
+html.light .ff-modal-surface {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+html.light .ff-modal-card {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+html.light .ff-modal-preset {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+html.light .ff-modal-card .text-slate-100,
+html.light .ff-modal-card .text-slate-200,
+html.light .ff-modal-preset .text-slate-200 {
+  color: #0f172a !important;
+}
+html.light .ff-modal-card .text-slate-300,
+html.light .ff-modal-card .text-slate-400,
+html.light .ff-modal-card .text-slate-500,
+html.light .ff-modal-preset .text-slate-500 {
+  color: #475569 !important;
+}
+html.light .ff-modal-preset code {
+  color: #0f766e !important;
+}
+html.light .ff-modal-badge-warn {
+  background-color: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+html.light .ff-modal-badge-ok {
+  background-color: #d1fae5 !important;
+  border-color: #10b981 !important;
+  color: #065f46 !important;
+}
+html.light .ff-modal-surface .text-amber-300,
+html.light .ff-modal-surface .text-amber-400 {
+  color: #b45309 !important;
+}
+html.light .ff-modal-surface .text-emerald-300,
+html.light .ff-modal-surface .text-emerald-400 {
+  color: #047857 !important;
+}
+html.light .ff-modal-surface .text-teal-300,
+html.light .ff-modal-surface .text-teal-400 {
+  color: #0f766e !important;
+}
+
+
+/* =====================================================================
+ * v1.0.35 — Soft Light-Grey Day Mode, Full Opacity Coverage & Hover Fix
+ * Easy on the eyes (no harsh #fff glare), crisp contrast across every tab.
+ * ===================================================================== */
+html.light,
+html.light body,
+html.light #root {
+  background-color: #e8edf2 !important;
+  color: #0f172a !important;
+}
+
+html.light header {
+  background-color: rgba(238, 241, 245, 0.94) !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light aside {
+  background-color: #eef1f5 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Primary elevated cards — covers ALL Tailwind opacity suffixes */
+html.light .bg-slate-900,
+html.light .bg-slate-900\/95,
+html.light .bg-slate-900\/90,
+html.light .bg-slate-900\/85,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/75,
+html.light .bg-slate-900\/70,
+html.light .bg-slate-900\/65,
+html.light .bg-slate-900\/60,
+html.light .bg-slate-900\/50,
+html.light .bg-slate-900\/40 {
+  background-color: #f4f6f9 !important;
+}
+
+/* Inset / nested panels */
+html.light .bg-slate-950,
+html.light .bg-slate-950\/95,
+html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/85,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/75,
+html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/50,
+html.light .bg-slate-950\/40 {
+  background-color: #eaeef3 !important;
+}
+
+/* Subtle pills & secondary surfaces */
+html.light .bg-slate-800,
+html.light .bg-slate-800\/90,
+html.light .bg-slate-800\/80,
+html.light .bg-slate-800\/70,
+html.light .bg-slate-800\/60,
+html.light .bg-slate-800\/50,
+html.light .bg-slate-800\/40 {
+  background-color: #dde3eb !important;
+}
+
+/* Borders */
+html.light .border-slate-800,
+html.light .border-slate-800\/90,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/70 {
+  border-color: #cbd5e1 !important;
+}
+html.light .border-slate-700,
+html.light .border-slate-700\/80 {
+  border-color: #b6c2d0 !important;
+}
+
+/* Soft form inputs */
+html.light input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html.light select,
+html.light textarea {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  border-color: #b6c2d0 !important;
+}
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #64748b !important;
+  -webkit-text-fill-color: #64748b !important;
+}
+
+/* High-contrast accent text in Day Mode (fixes pale yellow/teal/emerald on grey) */
+html.light .text-slate-100 { color: #0f172a !important; }
+html.light .text-slate-200 { color: #1e293b !important; }
+html.light .text-slate-300 { color: #334155 !important; }
+html.light .text-slate-400 { color: #475569 !important; }
+html.light .text-slate-500 { color: #5b6778 !important; }
+
+html.light .text-teal-100,
+html.light .text-teal-200 { color: #115e59 !important; }
+html.light .text-teal-300 { color: #0f766e !important; }
+
+html.light .text-amber-100,
+html.light .text-amber-200 { color: #78350f !important; }
+html.light .text-amber-300 { color: #92400e !important; }
+
+html.light .text-emerald-100,
+html.light .text-emerald-200 { color: #065f46 !important; }
+html.light .text-emerald-300 { color: #047857 !important; }
+
+html.light .text-cyan-200,
+html.light .text-cyan-300 { color: #155e75 !important; }
+html.light .text-sky-200,
+html.light .text-sky-300 { color: #075985 !important; }
+html.light .text-indigo-200,
+html.light .text-indigo-300 { color: #3730a3 !important; }
+html.light .text-violet-200,
+html.light .text-violet-300 { color: #5b21b6 !important; }
+html.light .text-rose-200,
+html.light .text-rose-300 { color: #9f1239 !important; }
+
+/* Active badge tint backgrounds in Day Mode */
+html.light .bg-amber-500\/20,
+html.light .bg-amber-500\/15,
+html.light .bg-amber-500\/10 {
+  background-color: #fef3c7 !important;
+  border-color: #d97706 !important;
+}
+html.light .bg-teal-500\/20,
+html.light .bg-teal-500\/15,
+html.light .bg-teal-500\/10 {
+  background-color: #ccfbf1 !important;
+}
+html.light .bg-emerald-500\/20,
+html.light .bg-emerald-500\/15,
+html.light .bg-emerald-500\/10 {
+  background-color: #d1fae5 !important;
+}
+
+/* Crisp Hover States in Day Mode */
+html.light .hover\:bg-slate-800:hover,
+html.light .hover\:bg-slate-900:hover,
+html.light .hover\:bg-slate-800\/80:hover,
+html.light .hover\:bg-slate-800\/70:hover {
+  background-color: #d5dde7 !important;
+}
+html.light .hover\:text-slate-100:hover,
+html.light .hover\:text-slate-200:hover,
+html.light .hover\:text-white:hover {
+  color: #0f172a !important;
+}
+html.light .hover\:text-teal-200:hover,
+html.light .hover\:text-teal-300:hover {
+  color: #0f766e !important;
+}
+html.light .hover\:border-slate-700:hover {
+  border-color: #94a3b8 !important;
+}
+html.light .hover\:border-teal-500\/60:hover,
+html.light .hover\:border-teal-500\/50:hover,
+html.light .hover\:border-teal-500\/40:hover {
+  border-color: #0d9488 !important;
+}
+html.light aside nav button:hover {
+  background-color: #dfe6ee !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Solid dark buttons keep white label text in Day Mode */
+html.light .bg-emerald-600,
+html.light .bg-teal-600,
+html.light .bg-rose-600,
+html.light .bg-indigo-600 {
+  color: #ffffff !important;
+}
+html.light .bg-teal-500,
+html.light .bg-amber-500 {
+  color: #0f172a !important;
+}
+

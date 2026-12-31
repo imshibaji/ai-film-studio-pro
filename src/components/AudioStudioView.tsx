@@ -1,4 +1,7 @@
+import { AUDIO_STYLES_BY_KIND, pad2 } from "./audio/audioStudioTypes";
 import React, { useEffect, useMemo, useState } from "react";
+import { usePersistedState } from "../hooks/usePersistedState";
+import { expandInlineKeywordTokens } from "../utils/storyboard";
 import {
   Mic,
   Music,
@@ -13,11 +16,12 @@ import {
   RotateCcw,
   Sliders,
 } from "lucide-react";
-import { AudioGenConfig, DEFAULT_AUDIO_CONFIG } from "../utils/promptGuidelines";
+import { AudioGenConfig, DEFAULT_AUDIO_CONFIG, DEFAULT_AUDIO_NEGATIVE_PROMPT, DEFAULT_AUDIO_POSITIVE_CUES } from "../utils/promptGuidelines";
 import {
   ApiProviderConfig,
   Currency,
   Language,
+  AudienceProfile,
   StoryScene,
 } from "../types/studio";
 import { formatMoney, formatRateLabel } from "../utils/currency";
@@ -28,74 +32,11 @@ import { scheduleDiskJsonWrite } from "../utils/diskSync";
 import { confirmOverwrite } from "../utils/contentGuard";
 import { sortProvidersFreeFirst } from "../utils/storage";
 
-interface AudioJob {
-  id: string;
-  kind: "voice" | "music" | "sfx";
-  title: string;
-  textOrPrompt: string;
-  lang: "en" | "bn" | "hi" | "multi";
-  durationSec: number;
-  providerId: string;
-  providerName: string;
-  model: string;
-  styleName: string;
-  estimatedCostUsd: number;
-  status: "queued" | "ready";
-  shotNumber?: number;
-  sceneNumber?: number;
-  trackNumber: number;
-  folderPath: string;
-  savedFileName: string;
-  audioUrl?: string;
-}
-
-interface AudioStudioViewProps {
-  scenes: StoryScene[];
-  providers: ApiProviderConfig[];
-  language: Language;
-  currency: Currency;
-  defaultStoryLanguage?: "en" | "bn" | "hi" | "multi";
-  onLogSpend: (providerId: string, description: string, units: number) => void;
-  activeProjectPath?: string | null;
-}
-
-const AUDIO_STYLES_BY_KIND: Record<"voice" | "music" | "sfx", string[]> = {
-  voice: [
-    "Natural Film Dialogue",
-    "Warm Emotional Narrator",
-    "Dramatic Cinema Trailer",
-    "Whispered Suspense",
-    "Calm Documentary Voiceover",
-    "Authoritative Historical",
-    "Gentle Intimate Monologue",
-    "Expressive Character Acting",
-  ],
-  music: [
-    "Cinematic Orchestral Underscore",
-    "Emotional Piano & Strings",
-    "Dark Suspense Synth Drone",
-    "Indian Classical Flute & Tabla",
-    "Epic Percussion Climax",
-    "Minimal Ambient Atmosphere",
-    "Hopeful Acoustic Guitar",
-    "Retro 80s Analog Synth",
-  ],
-  sfx: [
-    "Realistic Ambient Room Tone",
-    "Monsoon Rain & Distant Thunder",
-    "City Street & Vintage Tram",
-    "Footsteps & Cloth Foley",
-    "Cinematic Whoosh & Hit Impact",
-    "Mysterious Wind & Creaks",
-    "Soft Door & Object Interaction",
-    "Heart-Pounding Riser Tension",
-  ],
-};
-
-const pad2 = (n: number) => String(Math.max(0, n)).padStart(2, "0");
+import { AudioJob, AudioStudioViewProps } from "./audio/audioStudioTypes";
 
 export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
   scenes,
+  audience,
   providers,
   language,
   currency,
@@ -117,8 +58,8 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
   );
 
   // 1. Scene -> Shot cascade state
-  const [selectedShotFilter, setSelectedShotFilter] = useState<string>("all");
-  const [selectedSceneId, setSelectedSceneId] = useState<string>("");
+  const [selectedShotFilter, setSelectedShotFilter] = usePersistedState<string>("afas_aud_shot_filter_v1", "all");
+  const [selectedSceneId, setSelectedSceneId] = usePersistedState<string>("afas_aud_scene_id_v1", "");
   const uniqueShots = useMemo(
     () =>
       Array.from(
@@ -139,7 +80,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
   );
 
   // 2. Kind, Provider -> Model cascade state
-  const [activeKind, setActiveKind] = useState<"voice" | "music" | "sfx">("voice");
+  const [activeKind, setActiveKind] = usePersistedState<"voice" | "music" | "sfx">("afas_aud_kind_v1", "voice");
   const [audioLang, setAudioLang] = useState<"en" | "bn" | "hi" | "multi">(
     defaultStoryLanguage
   );
@@ -187,6 +128,8 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
   const [showAudioConfig, setShowAudioConfig] = useState(false);
   const [audioConfig, setAudioConfig] = useState<AudioGenConfig>(DEFAULT_AUDIO_CONFIG);
   const [scriptText, setScriptText] = useState<string>("");
+  const [audioPositiveCues, setAudioPositiveCues] = useState<string>(DEFAULT_AUDIO_POSITIVE_CUES);
+  const [audioNegativePrompt, setAudioNegativePrompt] = useState<string>(DEFAULT_AUDIO_NEGATIVE_PROMPT);
   const [jobs, setJobs] = useState<AudioJob[]>(() => {
     try {
       const raw = localStorage.getItem("ai_film_studio_audio_jobs_v1");
@@ -209,7 +152,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
       // ignore storage errors
     }
   }, [jobs, activeProjectPath]);
-  const [folderFilter, setFolderFilter] = useState<string>("all");
+  const [folderFilter, setFolderFilter] = usePersistedState<string>("afas_aud_folder_filter_v1", "all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
@@ -249,13 +192,14 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
         : activeKind === "music"
         ? "Original instrumental cinematic score with clean dynamic arc and no vocals."
         : "Clean realistic ambient foley sound effect ready for film timeline mixing.");
-    return [
+    const rawAudioPrompt = [
       `[${activeKind.toUpperCase()} | ${shotLabel} / ${sceneLabel} | ${audioLang.toUpperCase()} | ${durationSec}s]`,
       `Style / Delivery: ${deliveryStyle}.`,
       `Engine: ${activeProvider?.name.split(" (")[0] || "Audio AI"} · ${effectiveModelId}.`,
       `Spec: 48 kHz · 24-bit WAV · Clean dry stem (-14 LUFS master target).`,
       `Content / Prompt: ${core}`,
     ].join(" ");
+    return expandInlineKeywordTokens(rawAudioPrompt, audience, activeScene?.attachedKeywords);
   }, [
     activeKind,
     activeScene,
@@ -266,6 +210,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
     activeProvider,
     effectiveModelId,
     scriptText,
+    audience,
   ]);
 
   const handleCopy = (id: string, text: string) => {
@@ -487,11 +432,19 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
             <option value="">
               {bn ? "— কাস্টম অডিও প্রম্পট —" : "— Custom Audio Prompt —"}
             </option>
-            {filteredScenes.map((sc) => (
-              <option key={sc.id} value={sc.id}>
-                {sc.shotNumber ? `[Sc${sc.shotNumber}] ` : ""}Shot {sc.sceneNumber}: {sc.title} ({sc.durationSec}s)
-              </option>
-            ))}
+            {(() => {
+              const counters = new Map<number, number>();
+              return filteredScenes.map((sc) => {
+                const scNum = sc.shotNumber || 1;
+                const seq = (counters.get(scNum) || 0) + 1;
+                counters.set(scNum, seq);
+                return (
+                  <option key={sc.id} value={sc.id}>
+                    Scene {scNum} · Shot {seq}: {sc.title} ({sc.durationSec}s)
+                  </option>
+                );
+              });
+            })()}
           </select>
         </div>
 
@@ -705,7 +658,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
                 onChange={(e) => setDeliveryStyle(e.target.value)}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-100"
               >
-                {AUDIO_STYLES_BY_KIND[activeKind].map((st) => (
+                {AUDIO_STYLES_BY_KIND[activeKind].map((st: any) => (
                   <option key={st} value={st}>
                     {st}
                   </option>
@@ -798,6 +751,29 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
               }
               className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs leading-relaxed text-slate-100 focus:border-teal-500 focus:outline-none"
             />
+            <label className="mt-2 block text-[10px] font-semibold text-emerald-300/90">
+              {bn
+                ? "পজিটিভ অডিও কোয়ালিটি পয়েন্টস (কাস্টমাইজ করা যাবে)"
+                : "Positive Audio Quality Cues (customizable)"}
+              <input
+                type="text"
+                value={audioPositiveCues}
+                onChange={(e) => setAudioPositiveCues(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-emerald-500/30 bg-slate-950 px-2.5 py-1.5 text-[11px] font-normal text-emerald-100 focus:border-emerald-400 focus:outline-none"
+              />
+            </label>
+            <label className="mt-2 block text-[10px] font-semibold text-rose-300/90">
+              {bn
+                ? "অডিও নেগেটিভ প্রম্পট (শুধু সাউন্ড/নয়েজ এরর বাদ দিতে — ক্যারেক্টার লুক ফিচার নয়)"
+                : "Audio Negative Prompt (sound/noise artifacts only — NOT character look traits)"}
+              <input
+                type="text"
+                value={audioNegativePrompt}
+                onChange={(e) => setAudioNegativePrompt(e.target.value)}
+                placeholder="e.g. hiss, static noise, clipping, distortion, robotic voice, unwanted echo"
+                className="mt-1 w-full rounded-lg border border-rose-500/30 bg-slate-950 px-2.5 py-1.5 text-[11px] font-normal text-slate-200 placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+              />
+            </label>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
@@ -808,7 +784,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
               <span className="font-mono text-slate-500">48kHz WAV</span>
             </div>
             <p className="font-mono text-[11px] leading-relaxed text-slate-300">
-              {assembledPrompt}
+              {`${assembledPrompt}${audioPositiveCues.trim() ? ` | Audio Positive: ${audioPositiveCues.trim()}` : ""}${audioNegativePrompt.trim() ? ` | Audio Negative (artifacts only): ${audioNegativePrompt.trim()}` : ""}`}
             </p>
           </div>
 

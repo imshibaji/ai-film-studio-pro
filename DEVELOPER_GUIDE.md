@@ -693,3 +693,487 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
   - Reordered the **`✨ AI Assistant...`** dropdown to match the exact top-to-bottom Shot Card layout: **`1. Shot Title`** → **`2. Location`** (NEW!) → **`3. Camera Move`** → **`4. Character Motion`** → **`5. Look / Wardrobe`** → **`6. Visual Prompt (EN)`** → **`7. Dialogue Flow`** → **`8. Duration Time`** → **`✂ Split into 2 Sub-Shots`**.
   - Added `priorityRule(fieldName, manualText)` across all AI shot actions so manually written text is ALWAYS treated as primary authority and improvised/polished first (including BN/HI/rough EN notes), while empty fields automatically infer continuous values from neighboring shots, parent scene, and Production Bible.
 - **Version Sync**: Bumped all 7 versioned files to `v1.0.162`.
+### v1.0.163
+- **Shot-Scoped AI Look / Wardrobe Generator (`StoryStudioView.tsx`)**: Updated **`✨ AI Look`** (`suggest_look` / `5. Look / Wardrobe (AI)`) to describe ONLY the particular shot's own content, location, lighting, situation, dialogue, and cast — removing previous/next shot carryover and forbidding meta-notes like `"implied/in transition"` while keeping manual-first priority and non-overlapping `Name: ... | Name2: ...` formatting.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.163`.
+### v1.0.164
+- **Global Canonical Scene → Shot Ordering Across All Modules (`App.tsx`)**: Computed `orderedScenes = useMemo(() => sortScenesByParentGroup(scenes), [scenes])` and passed it to **Story Studio**, **Image Generation**, **Audio Studio**, **Video Gen Studio**, **Book Publishers**, and **Video Editor** — fixing out-of-order shot lists where newly added shots in earlier scenes appeared after later scenes.
+- **Book Publishers Night/Day Reading Preview + Always-Day Print (`BookPublishers.tsx`, `src/index.css`)**: Added `.book-preview-sheet` so the right-hand reading page renders comfortably in **Night Mode** on screen, warm paper in **Day Mode** (`html.light`), and **always pure white Day Mode when printing to PDF (`@media print`)**.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.164`.
+### v1.0.165
+- **Persistent Full-Book Title & Content Translation (`BookPublishers.tsx`)**:
+  - Added persistent per-language translation cache (`afas_book_translations_v1` in `localStorage` + `04_books/translations.json` on disk via `scheduleDiskJsonWrite`) keyed by `${lang}::${page.id}`.
+  - Added **`🌐 Translate` / `✓ Saved`** button on every page editor (translates both **Title** and **Content** into the selected `BOOK LANG` and saves permanently — switching back to that language reloads cached translations automatically without re-translating).
+  - Added **`🌐 Translate All (X/Y)`** button in the top bar to batch-translate all untranslated pages/chapters while automatically skipping already-saved pages and saving incrementally after every page.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.165`.
+### v1.0.166
+- **Per-Language Book, Comic & Translation Folder Persistence (`BookPublishers.tsx`)**:
+  - Story Book, Comic Book, and translations now automatically save into dedicated per-language folders on disk:
+    - `06_storybook_flipbook/{lang}/storybook_pages.json`
+    - `06_storybook_flipbook/{lang}/flipbook_pages.json`
+    - `06_storybook_flipbook/{lang}/translations.json` (language-scoped entries only)
+  - Preserves root backward-compatible files (`06_storybook_flipbook/storybook_pages.json`, `flipbook_pages.json`, and `04_books/translations.json`).
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.166`.
+### v1.0.186
+- **Book Publishers Chapter → Shot Hierarchy, Navigation & Per-Chapter Translation (`BookPublishers.tsx`)**:
+  - Updated **`Build Chapters (Scene → Chapter)`** and **`Convert All Shots → Separate Pages`** to preserve **every individual shot** under its parent Chapter (`chapterNumber`, `chapterTitle`, `shotLabel`) using deterministic stable IDs (`ch-${chNo}-shot-${sc.id}`) instead of merging shots into random-ID blobs.
+  - Upgraded the left-hand **`PAGES`** list into a collapsible **Chapter → Shot tree** (`CH 1 → S1, S2...`) showing saved translation progress (`X/Y`) and a per-chapter **`🌐`** Translate button that translates & saves every untranslated shot inside that chapter without overlap.
+  - Updated the right-hand Book Preview header to display **`CH X · Shot Y`** alongside **`Page / Total`** so **`Prev / Next`** walks cleanly through every shot inside each chapter.
+- **Version Sync**: Bumped all 7 versioned files to `v1.0.167`.
+
+### v1.0.168 (2026-12-30)
+- **Fix (`TS17001`)**: Merged duplicate `title` attribute on the Book Language selector container in `src/components/BookPublishers.tsx` so `npm run build` / `tauri build` compiles cleanly.
+- Verified zero remaining duplicate JSX attributes across all `src/**/*.tsx` files.
+
+### v1.0.169 (2026-12-30)
+- **Book Publishers Single-Line Shot Editor Toolbar**: Converted the `Page X Editor` header row in `src/components/BookPublishers.tsx` to a strict `flex-nowrap` single line (`P1`, compact `Img:` dropdown, `🌐 Translate` / `✓ Saved`, `💾 Save`, and compact `✨ AI`) with zero line wrapping.
+- **Manual Shot Translation Auto-Save & Explicit Save**: Editing a shot's title or paragraph manually now debounced auto-saves to the active language's translation store and disk JSON (`06_storybook_flipbook/{lang}/`), alongside an explicit `Save` button with green `Saved` flash confirmation.
+
+### v1.0.170 (2026-12-30)
+- **Scene Title → Chapter Name Mapping in Book Publishers**: Passed `shotDivisions` from `src/App.tsx` into `src/components/BookPublishers.tsx` and added `resolveSceneChapterTitle(chNo)` so Chapter names always display the actual **Scene title** (`div.act`, e.g., `Story Plot`, `Opening & World`) instead of the first shot's title.
+- **Hierarchy & Preview Sync**: Updated `groupedBookChapters`, `handleBuildChapterBookFromScenes`, `handleBuildChapterComicsFromScenes`, and the right-side Book Preview header (`CH X: <Scene Title> · Shot Y`) while keeping each individual **Shot title** as its page heading.
+
+### v1.0.171 (2026-12-30)
+- **Reload Original Shot from Story Studio**: Added a compact `↺` (`RotateCcw`) button in the single-line Book Publishers shot editor toolbar to restore any individual shot's original title, paragraph, and illustration prompt from Story Studio (with an in-app confirmation modal) and clear its saved translation for clean re-translation.
+- **Removed Redundant Book Conversion Buttons**: Replaced the two duplicate buttons (`Build Chapters (Scene → Chapter)` & `Convert All Shots → Separate Pages`) with one clean `Sync All Shots from Story` button that preserves saved translations and Chapter (Scene Title) hierarchy.
+
+### v1.0.172 (2026-12-30)
+- **Comic Book Chapter → Shot Serialization**: Replaced the flat pill bar & slide list in Comic Book mode (`src/components/BookPublishers.tsx`) with the same collapsible `Chapter (Scene Title) → Shot` tree used in Story Book, with deterministic IDs (`cp-ch-<chNo>-shot-<sceneId>`), one clean `Sync All Comic Slides` button, and `CH X: <Scene Title> · Shot Y` preview header + Night/Day theme support (`book-preview-sheet`).
+- **Draggable Comic Bubbles**: Made all Speech, Thought, Caption, and SFX/Shout bubbles directly draggable inside the right-side comic panel preview using Pointer Events (`setPointerCapture`, clamped `8%–92%`, live `X%, Y%` badge while dragging, auto-saved to `06_storybook_flipbook/{lang}/flipbook_pages.json`) while keeping all quick-position preset buttons.
+
+### v1.0.173 (2026-12-30)
+- **Image Provider/Model Selector & Per-Shot Save/Copy/Generate**: Added an Image Provider + Model `<select>` dropdown (`afas_book_img_provider_v1`) plus explicit `Save` (with green `Saved` flash writing directly to `06_storybook_flipbook/{lang}/`) alongside `Generate Art` and `Copy` inside both Story Book and Comic Book per-shot prompt drawers (`src/components/BookPublishers.tsx`).
+- **Story Book → Comic Book Prompt Pull**: `Sync All Comic Slides` now prioritizes each shot's saved Story Book `motionPrompt` (appending `no text, no speech bubbles` if missing), and added a `↙ Story Prompt` button inside every Comic panel's art prompt drawer to pull the saved Story Book prompt on demand.
+
+### v1.0.174 (2026-12-30)
+- **Per-Language Comic Book Translation & Folder Structure**: Added `comicTranslations` store (`afas_comic_translations_v1` + `06_storybook_flipbook/{lang}/comic_translations.json`) and a single-line Comic Panel Editor toolbar (`P#`, `🌐 Translate` / `✓ Saved`, `💾 Save`, `✨ AI`) that translates each panel's title and all speech/thought/caption/shout bubbles into the selected Book Language while auto-restoring on language switch.
+- **Per-Language Images Folder Persistence**: Generated or uploaded Story Book & Comic Book images now auto-save into `06_storybook_flipbook/{lang}/images/` (`images_manifest.json`, `story_images.json`, `comic_images.json`).
+- **Night/Day Mode & Print PDF Verification**: Confirmed `.book-preview-sheet` renders dark slate Night Mode on screen by default in both Story Book and Comic Book, warm paper in Day Mode (`html.light`), and always prints pure white Day Mode PDF (`@media print`).
+
+### v1.0.175 (2026-12-30)
+- **Sidebar Navigation Order**: Moved `Book Publishers` directly beneath `Story Studio` in `src/components/Sidebar.tsx`, followed by `Image Generation`, `Audio Studio`, `Video Gen Studio`, and `Video Editor`.
+
+### v1.0.176 (2026-12-30)
+- **Strict Single-Shot & Pure-Language Lock (Story Book Translate + AI)**: Added `findOriginalSceneForPage()` (fixes index mismatch when pulling source shot data) and `buildStrictSingleShotRules(targetLang)` in `src/components/BookPublishers.tsx` enforcing 4 rules across both `translateSinglePageViaLlm` and `handleGenerateStoryPageWithLlm`: (1) single-shot scope only, (2) 100% pure target language native script with zero stray English/Hindi words or meta-labels, (3) vivid environment & scenery prose with zero camera jargon (`24mm`, `tilt-up`, `dolly-in`, etc.), and (4) exact dialogue–setting harmony.
+
+### v1.0.177 (2026-12-30)
+- **Full Field Parity in Master Storyboard (HTML & MD)**: Added **Character Motion / Acting / Pose** and **Look / Wardrobe** (resolving Shot Override → Scene Look → Global Production Bible fallback) right below Camera Move in `buildDetailedStoryboardMarkdown` (`src/utils/storyboard.ts`) so every shot field on the left Shot Editor matches 1-to-1 on the right Master Storyboard.
+
+### v1.0.178 (2026-12-30)
+- **Full LLM Language Selector in Story Studio**: Replaced the 4-button `Dialogue Lang` toggle in `src/components/StoryStudioView.tsx` with a 25+ global/Indian language dropdown + `Multi` + `Custom Language...` input (`afas_story_lang_v1`, `afas_story_lang_custom_v1`), matching Book Publishers.
+- **Title & Dialogue Language Lock + English Image/Video Prompts**: `suggest_title` (`1. Shot Title`) and `polish_dialogue` (`7. Dialogue Flow`) now generate strictly in the selected Story/Dialogue Language native script, while Camera Move, Location, Character Motion, Look/Wardrobe, and Visual Prompt (`polish_visual`) remain 100% English — explicitly translating any non-English Title/Dialogue meaning into English for Image & Video generation prompts.
+
+### v1.0.179 (2026-12-30)
+- **Short Shot Details Field & Master Storyboard Sync**: Added `shotDetails?: string` to `StoryScene` (`src/types/studio.ts`), placed a compact 2-row **Short Shot Details** textarea directly beneath each Shot Title in `StoryStudioView.tsx` (above Location/Camera/Motion/Look/Visual Prompt, with Dialogue Flow at the bottom), and displayed **Shot Details** directly under each shot heading in Master Storyboard (`src/utils/storyboard.ts`).
+- **One-Click `⚡ AI Fill All`**: Added `fill_all` to `handleQuickAiShotAction` (plus button beside `Short Shot Details` and option `⚡ 0. Fill All Fields (AI)` in the dropdown) to generate Location, Camera Move, Character Motion, Look/Wardrobe Override, Visual Prompt (all 100% pure English), and realistic Duration in one LLM call following Title + Short Shot Details + Dialogue Flow.
+
+### v1.0.180 (2026-12-30)
+- **One-Way Synchronized Scrolling (Left → Right ONLY)**: Scrolling the left **Shots & Dialogue Editor** smoothly syncs the right **Master Storyboard** (HTML or MD) proportionally; scrolling the right Master Storyboard NEVER moves the left panel (`StoryStudioView.tsx`).
+- **Quick AI Action Bar Below Visual Prompt**: Added `⚡ AI Fill All`, `AI Visual Prompt`, `AI Look`, and `⏱ AI Time` directly below the `Visual Prompt` textarea so AI actions remain accessible even with long Dialogue Flows.
+- **Strict `Short Shot Details` Authority**: Promoted `Short Shot Details` to **RULE #1** in both `fill_all` and `polish_visual` (overriding stale old `visualPrompt` text and translating non-English details into pure English), and anchored English `shotDetails` directly into both **Image / Keyframe Prompt** and **Video Generation Prompt** (`src/utils/storyboard.ts`).
+
+### v1.0.181 (2026-12-30)
+- **Fix (`TS1161` / `TS1128` / `TS1109`)**: Fixed the escaped regex literal `/^[\x20-\x7E\r\n\t]+$/` on `isAsciiDetails` in `src/utils/storyboard.ts` so `tsc && vite build` / `tauri build` compiles cleanly.
+
+### v1.0.182 (2026-12-30)
+- **Removed Scroll-Based Sync in Story Studio**: Disabled left-to-right scroll synchronization (`handleLeftEditorScroll`, `leftEditorScrollRef`, `storyboardPreRef`) and restored the natural shot-selection-only sync between the **Shots & Dialogue Editor** and **Master Storyboard**.
+
+### v1.0.183 (2026-12-30)
+- **Fixed-Header Scrollable Left Editor Card**: Wrapped the left **Shots & Dialogue Editor** in a sticky single card matching the right **Master Storyboard** height (`xl:sticky xl:top-3 xl:self-start`), keeping the toolbar (`Expand All`, `Collapse All`, `Calc All Time`, `Sync Bible → Shots`, `Story / Dialogue Lang`) pinned at the top while only the Scene/Shot list scrolls smoothly inside (`max-h-[calc(100vh-235px)] overflow-y-auto pr-1`). Both cards scroll independently.
+
+### v1.0.184 (2026-12-30)
+- **Scroll Container Top Border & Padding Polish**: Added a crisp `border-t border-slate-700/80 pt-3 pr-1.5` divider above the scrolling Scene/Shot list in **Shots & Dialogue Editor** and matching `border-t border-slate-700/80 pt-2.5` on **Master Storyboard** (`StoryStudioView.tsx`) so scrolling cards separate cleanly from the fixed headers.
+
+### v1.0.185 (2026-12-30)
+- **Always-Visible AI & Sync Loading Indicator**: Added a fixed floating status pill (`z-[9999]`, bottom-right) plus an inline spinning `Busy` badge in the **Shots & Dialogue Editor** header and spinning `Loader2` icons on active shot buttons (`StoryStudioView.tsx`) so AI loading/sync activity is always clearly visible regardless of scroll position.
+- **Dark Mode Contrast & Visibility Boost**: Added dark-mode-only (`html:not(.light)`) contrast enhancements in `src/index.css` brightening muted slate labels, placeholders, card borders, and colored accent badges (teal/amber/purple/pink) without affecting Day Mode.
+
+### v1.0.186 (2026-12-30)
+- **Story Book Focus on Title + Short Shot Details + Motion + Look + Dialogue (No Camera Jargon)**: Updated `translateSinglePageViaLlm` and `handleGenerateStoryPageWithLlm` (`src/components/BookPublishers.tsx`) to pull `origScene.shotDetails`, `characterMotion`, `lookOverride` (with Scene Look fallback), and exact `dialogues` while explicitly omitting camera moves/angles/lens terms from the storybook prose.
+- **Separate Prompt Translation & Decode Drawer (Not Printed)**: Added a collapsible **Prompt Translation & Decode** panel below the English Illustration Prompt drawer to translate **Visual Presentation**, **Image Generation Prompt**, and **Video Generation Prompt** into the selected Book Language (`afas_prompt_translations_v1` + `06_storybook_flipbook/{lang}/prompt_translations.json`), kept completely outside the printed story book body.
+### v1.0.187 (2026-12-30)
+- **TypeScript Build Fix (`TS18047`)**: Fixed 4 `'processStatus' is possibly 'null'` errors in `src/components/StoryStudioView.tsx` using optional chaining (`processStatus?.phase === "working"` and `processStatus?.message`) on the Shots & Dialogue Editor busy badge and the floating AI/sync loading status pill.
+### v1.0.188 (2026-12-30)
+- **Single-Line Compact Shots Editor Toolbar (`src/components/StoryStudioView.tsx`)**: Removed the redundant `+ Add Shot After` button from the top toolbar and condensed `Shots` (`শট এডিটর`), `Expand`, `Collapse`, `⏱ MM:SS` (Calc All Time), `Bible (N)` (Sync Bible → Shots), and the `Story / Dialogue Lang` dropdown onto one crisp `flex-nowrap` horizontal row with descriptive hover tooltips. Adjusted the inner scrolling container height to `max-h-[calc(100vh-205px)]`.
+### v1.0.189 (2026-12-30)
+- **Resilient LLM JSON Parser (`src/components/BookPublishers.tsx`)**: Fixed `JSON Parse error: Unterminated string` caused by local LLMs (e.g. Gemma) emitting raw newlines, trailing commas, unescaped quotes, or truncated JSON strings. Added `safeParseLlmJson()` (control-character repair, trailing comma stripping, closer balancing) and `extractLooseJsonField()` fallback recovery across all 4 Book Publishers LLM JSON handlers (Story Book translation, Prompt Translation & Decode, Comic Panel translation, and Comic Panel AI generation).
+### v1.0.190 (2026-12-30)
+- **Multi-Look Character Variants with Positive & Negative Cues (`src/types/studio.ts`, `src/components/ProductionBiblePanel.tsx`)**: Added `CharacterLookVariant` (`id`, `label`, `wardrobe`, `positiveNotes`, `negativeNotes`) to every Production Bible Character Card with quick-add presets (`Party Look`, `Bridal Look`, `Office Look`, `Social Look`, `Home / Casual`, `Nightwear`).
+- **Scene-Level Details Inheritance & Character Look Attachment (`src/components/StoryStudioView.tsx`, `src/utils/storyboard.ts`)**: Added `sceneDetails?: string` on `ShotDivision` so one shared **Scene Details** note carries into every shot in that scene (AI generation context + Master Storyboard output + Image/Video prompts). Both Scene Look and per-shot Look / Wardrobe Override dropdowns now list all saved Character Look Variants (including positive & negative avoid rules) for one-click attachment.
+### v1.0.191 (2026-12-30)
+- **Strict Face/Identity Lock & Background Plate Lock (`src/components/ProductionBiblePanel.tsx`, `src/components/StoryStudioView.tsx`, `src/utils/storyboard.ts`)**: Enforced `KEEP EXACT SAME FACE/IDENTITY` (`ageBuild` + `visualSignature`) on every Character Look Variant attachment and added explicit `Identity lock` + fixed `Background Plate` continuity cues in Image/Keyframe and Video Generation prompts so changing looks (Party/Bridal/Office/Social) never changes the character's face or background.
+- **Negative Traits Highlighted in Story Writing**: Clarified `negativeNotes` across UI labels, dropdown serialization, and AI prompt context so negative look traits/drawbacks/tensions are **actively highlighted and woven into story writing, acting, and dialogue** (replacing the misleading `Avoid:` wording).
+### v1.0.192 (2026-12-30)
+- **Optional Image Reference & Text-to-Image / Image-to-Image + Prompt Mode (`src/components/ImageGenStudio.tsx`)**: Added a clean mode switch (`Text → Image` | `Image → Image + Prompt`), optional reference image upload or project library picker with preview & clear, transformation `Strength` slider (`0.25–0.90`), and a `+ Add Character Look...` injector that pulls Production Bible base identity lock + Look Variants (Positive & Negative traits) straight into the prompt and sends `image` / `init_image` / `strength` in the generation payload.
+### v1.0.193 (2026-12-30)
+- **Custom Look Variant Creation (`src/components/ProductionBiblePanel.tsx`)**: Added a **`+ Custom Look`** button alongside preset look buttons so users can create any custom-named look variant per character.
+- **Scene Details & Look Grounding in Story Studio (`src/components/StoryStudioView.tsx`)**: Renamed the scene header button to **`Details & Look`** (with `✓` indicator when either Scene Details or Scene Look is filled), added a **`+ Attach Env / Prop...`** dropdown directly inside **Scene Details** pulling Production Bible environments & hero props to reduce LLM hallucinations, injected **Hero Props Lock** into `handleQuickAiShotAction`, and changed per-shot Look dropdown selection to **append** multiple character looks cleanly (`|`) instead of overwriting.
+### v1.0.194 (2026-12-30)
+- **Single `Add Look` Button with Sample Look Dropdown (`src/components/ProductionBiblePanel.tsx`)**: Consolidated the 7 separate preset buttons into one clean **`+ Add Look`** button. Each look row now pairs a free-text Look Type input with a **`Samples...`** dropdown (`Party Look`, `Bridal Look`, `Office Look`, `Social Look`, `Home / Casual`, `Nightwear`, `Traditional / Festive`, `Travel / Outdoor`, `Formal / Court`, `Intimate / Bedroom`).
+- **Scene & Shot Priority Keyword Attachments (`src/types/studio.ts`, `src/components/StoryStudioView.tsx`, `src/utils/storyboard.ts`)**: Added `attachedKeywords?: string[]` to both `ShotDivision` (Scene) and `StoryScene` (Shot) with removable tag chips and a grouped `+ Attach Keyword...` dropdown (Characters, Character Looks, Environments, Hero Props). Attached keywords automatically flow into **Text/AI generation, Image/Keyframe prompts, Video Generation prompts, and Audio/SFX ambience cues**.
+### v1.0.195 (2026-12-30)
+- **Removed Empty `Samples...` Dropdown (`src/components/ProductionBiblePanel.tsx`)**: Removed the name-only sample look dropdown inside Character Look Variant rows and widened the custom Look Type input so every look is defined directly with its real dress, positive, and negative traits (in Bengali or English).
+- **Removed Generic Look Presets in Story Studio (`src/components/StoryStudioView.tsx`)**: Both the Scene Look and per-shot Look / Wardrobe Override dropdowns now show **only** story-specific Character Looks from the Production Bible (with a clear hint when none are saved yet), removing all generic presets.
+- **Bengali → English Grounding Rule**: Strengthened the `fill_all` language lock so Bengali/non-English **Scene Details, Short Shot Details, Character Looks, Positive/Negative traits, Props, Environments, and Attached Keywords** are accurately translated into 100% pure English inside visual/technical fields without dropping any trait.
+### v1.0.196 (2026-12-30)
+- **Universal Multilingual → English Rule (`src/components/StoryStudioView.tsx`)**: Generalized the internal translation rule to cover **ANY non-English language** (not Bengali-only), converting all Scene Details, Short Shot Details, Character Looks, Positive/Negative traits, Props, Environments, and Attached Keywords into 100% pure English for visual/technical generation.
+- **Separated Look Negative Traits vs. Graphical Negative Prompt (`src/components/ProductionBiblePanel.tsx`, `src/components/ImageGenStudio.tsx`, `src/utils/storyboard.ts`)**: Character Look **Advantages & Disadvantages/Negative Traits** are preserved and actively highlighted across **Story Writing, Image Generation, and Video Generation**, completely separated from the **Graphical Negative Prompt** (render artifacts only).
+### v1.0.197 (2026-12-30)
+- **Dedicated Technical Negative Prompts Across Image, Video & Audio (`src/components/VideoStudioView.tsx`, `src/components/AudioStudioView.tsx`)**: Clarified Video Generation's **`Graphical / Motion Negative Prompt`** and added a dedicated **`Audio Negative Prompt`** (default: `hiss, static noise, clipping, distortion, robotic artifacts, unwanted echo, abrupt cutoff`) in Audio Studio. All three technical negative fields apply **strictly to render/motion/audio artifacts** and remain completely separate from Character Look **Advantages & Disadvantages**, which are always preserved as character features.
+### v1.0.198 (2026-12-30)
+- **Pre-Filled Positive & Technical Negative Defaults (`src/utils/promptGuidelines.ts`, `ImageGenStudio.tsx`, `VideoStudioView.tsx`, `AudioStudioView.tsx`)**: Added customizable default **Positive Quality Cues** alongside the pre-filled **Negative Prompts** for Image/Graphics, Video, and Audio (all strictly separate from Character Look Advantages & Disadvantages).
+- **Strict Timeline & Before-vs-After Causality Lock (`src/components/BookPublishers.tsx`, `src/components/StoryStudioView.tsx`)**: Enforced exact chronological order across Story Studio and Story Book Publishers so models never reverse *"before X / leaving for night-shift office"* into *"after X / returning home from work"*, while keeping Story Book prose completely free of technical/graphical negative prompt lists.
+### v1.0.199 (2026-12-30)
+- **TypeScript Import Fix (`src/components/AudioStudioView.tsx`)**: Added missing imports for `DEFAULT_AUDIO_POSITIVE_CUES` and `DEFAULT_AUDIO_NEGATIVE_PROMPT` from `../utils/promptGuidelines` (resolving `TS2552`). Verified matching imports in `ImageGenStudio.tsx` and `VideoStudioView.tsx`.
+### v1.2.1 (2026-12-30)
+- **Collapsible Characters & Look Variants (`src/components/ProductionBiblePanel.tsx`)**: Added independent collapse/expand toggles (`ChevronDown`/`ChevronRight`) on every **Character Card** (showing character name and look count badge when collapsed) and every **Look Variant** row (collapsing Positive & Negative detail inputs), plus tab-level **`Expand All`** / **`Collapse All`** buttons.
+- **Version Milestone**: Moved release numbering sequence to **`v1.2.1`** (next: `v1.2.2`, `v1.2.3`, ...).
+### v1.2.2 (2026-12-30)
+- **Persistent Collapse States (`src/components/ProductionBiblePanel.tsx`)**: Saved Character (`afas_pb_collapsed_chars_v1`) and Look Variant (`afas_pb_collapsed_looks_v1`) expand/collapse states to `localStorage` so they stay exactly as left across tab switches and app restarts.
+- **Exact Scroll Position Restoration (`src/App.tsx`, `src/components/StoryStudioView.tsx`)**: Flushed main tab scroll positions immediately on tab unmount and `beforeunload` with triple-stage restore (`rAF`, `120ms`, `320ms`), and persisted independent scroll positions for both Story Studio's left **Shots & Dialogue Editor** list (`afas_ss_left_scroll_v1`) and right **Master Storyboard** preview (`afas_ss_right_scroll_v1`).
+- **Stricter Global Undo/Redo (`src/App.tsx`)**: Cleared stale redo history immediately when a fresh typing edit starts so Undo/Redo buttons always mirror every latest edit across Characters, Looks, Scene Details, Shot Details, Keywords, Book Publishers, Comics, Assets, and Timeline.
+### v1.2.3 (2026-12-30)
+- **TypeScript Build Fix (`TS17001`)**: Merged duplicate `ref` attributes on the HTML Master Storyboard preview container in `src/components/StoryStudioView.tsx` into a single callback ref updating both `storyboardPreviewRef` and `rightHtmlScrollRef`.
+
+### v1.2.4 — Dual-Persona Look Profiles, Per-Line Dialogue Linking & Copy Prev Continuity
+- **Persona-Ready Look Variants (`src/types/studio.ts`, `src/components/ProductionBiblePanel.tsx`)**: Added `poseAction`, `voiceStyle`, and `linkedProps` fields to every collapsible `CharacterLookVariant` card so one face-locked character identity can hold distinct dual roles (e.g., *Gangadhar* vs *Shaktimaan*, *Clark Kent* vs *Superman*) with their own signature pose, voice tone, and props.
+- **Per-Line Persona / Look Linking (`src/components/StoryStudioView.tsx`, `src/utils/storyboard.ts`)**: Added `lookLabel` on `DialogueLine` and a compact `Persona / Look` dropdown inside each Dialogue Flow row (auto-fills `line.action` from the look's `poseAction` if blank, and `speaker` if blank). Passed `lookLabel` into AI `dialogueSummary` and Master Storyboard `Acting beats`.
+- **One-Click `Copy Prev` Continuity (`src/components/StoryStudioView.tsx`)**: Added a `⏮ Copy Prev` button beside `AI Fill All` inside `Short Shot Details` to copy `location`, `lookOverride`, `characterMotion`, and merge `attachedKeywords` from the previous shot.
+- **Type Safety**: Extended `updateDialogue` field union type in `StoryStudioView.tsx` to include `"lookLabel"`.
+
+### v1.2.5 — Cleaner Dialogue Flow & Shot UI
+- **Removed Per-Line Language Dropdown (`src/components/StoryStudioView.tsx`)**: Dropped the redundant `বাংলা / हिन्दी / EN / Multi` language `<select>` from every Dialogue Flow row (global Story Studio language lock already governs dialogue language) and rebalanced the row grid (`Speaker 3 + Persona/Look 3 + Emotion 2 + Motion/Acting 4 = 12`).
+- **Speaker Dropdown (`src/components/StoryStudioView.tsx`)**: Replaced the free-text Speaker input with a clean `<select>` containing **`Narrator`** plus every character from the Production Bible (`audience.characterCards`), preserving any legacy custom speaker value if present.
+- **Removed Redundant Shot-Level Motion & Look Override Blocks (`src/components/StoryStudioView.tsx`)**: Removed the duplicate shot-level `Character Motion / Acting / Pose` and `Look / Wardrobe Override` UI rows now that Persona/Look and Motion/Acting live directly per line inside Dialogue Flow, while **keeping** the shot-level **`+ Attach Shot Keyword...`** (Tags / Props / Environment / Character / Look) chip bar right inside every shot.
+
+### v1.2.6 — Character-Scoped Personas, Cleaner AI Menu & Reordered Shot Editor
+- **Removed `Character Motion (AI)` & `Look / Wardrobe (AI)` from AI Menu (`src/components/StoryStudioView.tsx`)**: Dropped both obsolete shot-level entries from `AI Assistant...` (renumbered `1`–`6` + `Split into 2 Sub-Shots`) and removed the redundant `AI Look` pill button under Visual Prompt.
+- **Character-Scoped `Persona / Look` Dropdown (`src/components/StoryStudioView.tsx`)**: Filtered each Dialogue Flow line's `Persona / Look` `<select>` to show **only** the looks created for the selected `Speaker` character (showing clean look names, disabled for `Narrator`, auto-clearing `lookLabel` when switching to a different speaker, and keeping any legacy look value intact).
+- **Reordered Shot Editor (`src/components/StoryStudioView.tsx`)**: Moved **`Dialogue Flow`** directly below `+ Attach Shot Keyword...`, and moved **`Visual Prompt (English Visual Description)`** (with `AI Fill All`, `AI Visual Prompt`, and `AI Time`) to the bottom of each shot card.
+
+### v1.2.7 — Master Storyboard Scene Headers, Scene Reset & Copy Prev Scene (Last Shot)
+- **Scene Name, Scene Details, Scene Look & Tags in Master Storyboard (`src/utils/storyboard.ts`)**: Added a dedicated `## Scene N: <Scene Title>` header block above each scene's shots in the right-side Master Storyboard (HTML & Markdown), displaying `Scene Details`, `Scene Look`, and `Scene Tags / Props`, plus `Scene Look` inside each shot block alongside its title and fields.
+- **Scene Name in Left Drawer & `Clear` → `Reset` (`src/components/StoryStudioView.tsx`)**: Displayed the active Scene Name (`Scene N: <title>`) inside the Scene Details label and renamed `Clear` → **`Reset`**, clearing `sceneDetails`, `lookOverride`, and `attachedKeywords` all at once.
+- **One-Click `⏮ Copy Prev Scene` (`src/components/StoryStudioView.tsx`)**: Added a `⏮ Copy Prev Scene` button inside Scene Details that pulls continuity (`location`, `shotDetails`, `lookOverride`, and `attachedKeywords`, with fallback to previous scene fields) from the **previous scene's LAST shot**.
+
+### v1.2.8 — AI Look Auto-Fill & Persistent Collapsible Look Variants Section
+- **AI Auto-Fill for Character Look Profiles (`src/components/ProductionBiblePanel.tsx`, `src/components/AudienceFlowView.tsx`)**: Passed `providers` into `ProductionBiblePanel` and added a compact **`✨ AI Fill`** button on every Look Variant row. Enter a Look Type and/or short hint (in any language) and AI generates `wardrobe`, `positiveNotes`, `negativeNotes` (story/acting traits only — never render artifacts), `poseAction`, `voiceStyle`, and `linkedProps` while keeping the base character identity locked. All generated fields stay directly editable.
+- **Persistent Collapsible `Look Variants (N)` Section (`src/components/ProductionBiblePanel.tsx`)**: Made the entire `Look Variants (N)` group header collapsible per character (with `ChevronDown` / `ChevronRight`), persisted via `localStorage` (`afas_pb_collapsed_look_groups_v1`) alongside `afas_pb_collapsed_chars_v1` and `afas_pb_collapsed_looks_v1` so every card and section remembers its exact open/collapsed state across tab switches and restarts.
+
+### v1.2.9 — TypeScript TS2339 Fixes (`CharacterCard` & `ShotDivision` Field Names)
+- **`src/components/ProductionBiblePanel.tsx`**: Replaced non-existent `charCard.signatureProp` with `charCard.wardrobe` inside `handleAiFillLook` (2 `TS2339` errors fixed).
+- **`src/components/StoryStudioView.tsx`**: Replaced `div?.title` with `div?.act` in the Scene Details label (2 `TS2339` errors fixed).
+- **`src/utils/storyboard.ts`**: Replaced `parentDiv?.title` with `parentDiv?.act` in the Master Storyboard `## Scene N: <Scene Name>` header (1 `TS2339` error fixed).
+
+### v1.2.10 — Resilient AI Look JSON Parser, Clean Loader Button & Dark Mode Contrast Polish
+- **Resilient `AI Fill` Look Parsing (`src/components/ProductionBiblePanel.tsx`)**: Bumped `maxTokens` to `1200`, stripped `<think>...</think>` blocks and markdown code fences, repaired literal newlines/tabs and trailing commas inside JSON strings, closed truncated JSON braces, and added a plain-text `key: value` regex fallback extractor so small local LLMs reliably fill Look Profile fields instead of failing with `AI did not return valid JSON.`
+- **Fixed Overlapping Loader UI (`src/components/ProductionBiblePanel.tsx`)**: Replaced the `AI Fill` button interior with keyed idle/busy spans, `min-w-[78px] justify-center overflow-hidden`, and a crisp high-contrast amber loading state (`disabled:opacity-100`).
+- **Dark Mode Contrast Polish (`src/index.css`)**: Added `html:not(.light)` rules for `text-teal-100`, `text-amber-100`, `text-emerald-200`, `text-cyan-200`, `text-fuchsia-100/200/300`, `text-rose-200/300`, `border-slate-700`, native `<select>` dropdown option dark styling, and `color-scheme: dark` on form controls.
+
+### v1.2.11 — Day Mode (`html.light`) Full Contrast, Surfaces & Button Polish
+- **Audited & Added Missing Day Mode Surfaces (`src/index.css`)**: Added `html.light` overrides for `bg-fuchsia-950/10` (Look Variants panel), `bg-indigo-950/15`, `bg-rose-950/40`, `bg-slate-900/30`, `bg-slate-950/35`, `bg-slate-950/55`, and `text-cyan-100`.
+- **Day Mode Accent Borders & Buttons (`src/index.css`)**: Added crisp Day Mode border colors across teal, fuchsia, amber, emerald, cyan, purple, and rose buttons/chips; high-contrast `Copy Prev` / `Reset` / `AI Fill` / `disabled:bg-amber-500/25` button states; white native `<select>` dropdown options; and readable dark text + slate placeholders on all nested `input`/`select`/`textarea` controls.
+
+### v1.2.12 — Regex Literal Escape Fix in `ProductionBiblePanel.tsx`
+- Fixed 9 cascading TypeScript `TS1161` / `TS1005` / `TS1128` errors in `parseLookPayload` (`src/components/ProductionBiblePanel.tsx:949-957`) caused by unescaped `\`, `
+?
+`, and `	` inside the JSON-repair regex literals.
+
+### v1.2.13 — Global Overwrite Safety Confirmations & Undo/Redo Coverage
+- **Character Look `AI Fill` & Delete Confirmations (`src/components/ProductionBiblePanel.tsx`)**: Added `confirmOverwrite(...)` guards before `AI Fill` replaces existing look fields (`wardrobe`, `positiveNotes`, `negativeNotes`, `poseAction`, `voiceStyle`, `linkedProps`) and before deleting any populated Look Variant.
+- **Scene & Shot Safety Confirmations (`src/components/StoryStudioView.tsx`)**: Added `confirmOverwrite(...)` guards before **`Reset`** clears Scene Details/Look/Keywords, before **`⏮ Copy Prev Scene`** overwrites existing Scene Details/Look, and before shot-level **`⏮ Copy Prev`** overwrites existing Location/Look/Motion.
+- **App-Wide Undo/Redo & Persistence**: Verified that all Character Look, Scene, and Shot mutations flow through `App.tsx`'s global Undo/Redo snapshot stack (`Ctrl+Z` / `Cmd+Z` and `Ctrl+Y` / `Ctrl+Shift+Z`) and auto-save/Save persistence.
+
+### v1.2.14 — Story Studio Loading Button UI Fix (No Text Overlap)
+- **Fixed Overlapping Loader UI (`src/components/StoryStudioView.tsx`)**: Replaced unkeyed icon/text ternaries and `transition` on the top **`AI Fill All`**, bottom **`AI Fill All`**, and **`AI Visual Prompt`** buttons with keyed idle/busy `<span>` branches, fixed `min-w` + `justify-center overflow-hidden`, and crisp amber loading styling (`disabled:opacity-100`). Prevents macOS WKWebView ghosting/overlapping between `Working...` and `AI Fill All`.
+
+### v1.2.15 — Direct Literal Translation Lock (Zero Imagination) for Image & Background Prompts
+- **`src/components/StoryStudioView.tsx`**: Updated both `fill_all` and `polish_visual` system prompts with a strict **DIRECT LITERAL TRANSLATION LOCK (NO IMAGINATION)** — all props, attached keywords, shot keywords, environment/background details, look traits, and actions from Bengali, Hindi, or any non-English language are translated **as-is directly into pure English** with zero invented additions, substitutions, or creative embellishments.
+- **`src/utils/storyboard.ts`**: Added direct literal fidelity lock to Master Storyboard keyframe/image prompts so image & background generators render strictly the specified translated props, keywords, background, and actions.
+
+### v1.2.16 — Pure Literal English Lock for ALL Non-English Fields (Dialogue Stays Separate)
+- **`src/utils/promptGuidelines.ts`**: Tightened `TRANSLATE_TO_ENGLISH_SYSTEM_PROMPT` (used automatically before image generation in `ImageGenStudio`) to strictly translate every non-English word/phrase from any language **directly and literally as-is into 100% pure English** with zero imagination, zero invented additions, and zero alteration.
+- **`src/components/StoryStudioView.tsx`**: Updated bulk **`Generate Shots + Dialogue`** (`handleGenerate`) so **`location`**, **`cameraMove`**, **`characterMotion`**, dialogue **`action`**, and **`visualPrompt`** translate every non-English Production Bible field (Environments, Looks, Props, Keywords, Beats) directly into 100% pure English, while keeping ONLY spoken **`dialogues[].text`** in the selected dialogue language.
+
+### v1.2.17 — Full Keyword Expansion (`expandAttachedKeywords`) for Image, Video & AI Prompts
+- **`src/utils/storyboard.ts`**: Added and exported **`expandAttachedKeywords(keywords, audience)`**, which resolves every attached chip token (`Look: Char (Label)`, `Char: Name`, `Env: Name`, `Prop: Name`) into its **complete Production Bible details** (wardrobe, base identity lock, positive traits, negative traits/drawbacks, pose/action, voice, linked props, environment time/mood/lighting, prop material/color/condition/usedBy). Used in Master Storyboard metadata, **`Image / Keyframe Prompt`**, and **`Video Generation Prompt`**.
+- **`src/components/StoryStudioView.tsx`**: Reused `expandAttachedKeywords` inside `storyFirstCtx` so `AI Fill All` and `AI Visual Prompt` receive the full details saved behind every attached keyword chip — not just short pseudo-labels.
+
+### v1.2.19 — Automatic Inline Keyword Expansion Across ALL 4 Studios
+- **`src/utils/storyboard.ts`**: Added and exported **`expandInlineKeywordTokens(text, audience, extraKeywords)`**, scanning any prompt string for inline tokens (`Look: Char (Label)`, `Char: Name`, `Env: Name`, `Prop: Name`) and automatically appending their full Production Bible details (deduplicated).
+- **`src/components/ImageGenStudio.tsx`**: Runs `expandInlineKeywordTokens` on `assembledPrompt` **right before** the automatic literal English translator (`TRANSLATE_TO_ENGLISH_SYSTEM_PROMPT`), ensuring Bengali/non-English Bible details behind existing keywords are expanded and translated literally to pure English.
+- **`src/components/BookPublishers.tsx`**: Runs `expandInlineKeywordTokens` on both Story Book and Comic panel generation prompts.
+- **`src/components/AudioStudioView.tsx` & `src/components/VideoStudioView.tsx` (+ `src/App.tsx`)**: Passed optional `audience` prop and applied `expandInlineKeywordTokens` (including `attachedKeywords` from the active shot) inside both studios' `assembledPrompt`.
+
+### v1.2.19 — Story Studio Collapsible Scene & Shot Tabs Instant Response Fix
+- **Root Cause Fix (UI Lag / Stagnant Toggles in `StoryStudioView.tsx`)**:
+  - Memoized `storyboardMd = useMemo(() => buildDetailedStoryboardMarkdown(scenes, audience, shotDivisions), [scenes, audience, shotDivisions])` so expanding or collapsing Scene/Shot tabs no longer rebuilds the entire multi-shot Master Storyboard markdown (and Production Bible keyword expansions) synchronously on every click.
+  - Memoized `storyboardHtml = useMemo(() => ({ __html: renderMarkdownToHtml(storyboardMd) }), [storyboardMd])` so React keeps a stable object reference and stops tearing down/re-parsing the entire right-hand HTML preview DOM on every collapse toggle.
+  - Removed `collapsedShotIds` and `collapsedSceneKeys` from the right-pane scroll-sync `useEffect` dependencies to prevent forced layout reflows and unwanted smooth-scroll jumps when toggling left-pane tabs.
+  - Added a `[data-collapse-toggle="true"]` focus guard in shot card `onFocusCapture` so focusing a chevron button never triggers a blocking `setActiveSceneId` re-render between `mousedown` and `mouseup`.
+  - Sanitized `localStorage` loading for `afas_ss_collapsed_scenes_v1` and `afas_ss_collapsed_shots_v1`, cleaned `false` keys on toggle, added `role="button"`, `tabIndex={0}`, `aria-expanded`, and keyboard Enter/Space support to Scene headers, and switched shot card transitions from `transition-all` to `transition-colors`.
+
+### v1.2.20 — Full Modular Project Restructuring (All Files <= 1,000 Lines)
+- **Strict 1,000-Line Ceiling Achieved**: Refactored all **13 oversized files** (>1,000 lines) into focused, human-readable domain modules (**130 total files**, **0 files > 1,000 lines**, **0 broken relative imports**).
+- **CSS (`src/styles/`)**: Split `src/index.css` (1,377 → 56 lines) into `light-mode.css`, `storyboard-and-editor.css`, and `theme-contrast.css` preserving exact cascade order.
+- **Tauri Rust Backend (`src-tauri/src/`)**: Split `main.rs` (1,566 → 39 lines) into `project_fs.rs`, `pty_ops.rs`, and `ffmpeg_ops.rs` with all 24 Tauri commands verified `pub fn`/`pub async fn`.
+- **Frontend Feature Modules**:
+  - `src/App.tsx` (1,646 → 995) → `src/data/defaultProjectData.ts`, `src/hooks/useGlobalHistory.ts`, `src/utils/storyIdeaTemplate.ts`, `src/utils/projectSyncHelpers.ts`, `src/components/AppWorkspaceRouter.tsx`, `src/components/AppModalsHost.tsx`, `src/components/AppMobileNav.tsx`
+  - `src/components/StoryStudioView.tsx` (4,083 → 989) → `src/components/story/` (`storyStudioPresets.ts`, `StoryStudioLlmBar.tsx`, `StoryStudioSceneGroupHeader.tsx`, `StoryStudioGroupBody.tsx`, `StoryStudioRightPreview.tsx`, `StoryStudioSyncModal.tsx`, `StoryStudioDatalists.tsx`, `StoryStudioFloatingLoader.tsx`, `parseLlmOutputToScenes.ts`, `createQuickShotActions.ts`, `createBulkGenerateActions.ts`, `createStoryCrudActions.ts`, `createStoryGroupActions.ts`)
+  - `src/components/BookPublishers.tsx` (3,165 → 959) → `src/components/books/` (`bookPublisherHelpers.ts`, `BookHeaderToolbar.tsx`, `StoryBookMode.tsx`, `ComicBookMode.tsx`, `createBookActionHandlers.ts`)
+  - `src/components/VideoEditorView.tsx` (2,765 → 942) → `src/components/editor/` (`editorHelpers.ts`, `EditorHeaderBar.tsx`, `EditorTabSwitcher.tsx`, `EditorMediaEffectsPane.tsx`, `EditorPreviewMonitor.tsx`, `EditorInspectorPane.tsx`, `EditorTimeline.tsx`, `EditorFinalStudioTab.tsx`)
+  - `src/components/ProjectWorkspaceView.tsx` (2,364 → 906) → `src/components/workspace/` (`workspaceHelpers.tsx`, `WorkspaceTitleBar.tsx`, `WorkspaceSetupDrawer.tsx`, `WorkspaceActivityBar.tsx`, `WorkspaceExplorer.tsx`, `WorkspaceTabBar.tsx`, `WorkspaceBreadcrumb.tsx`, `WorkspaceBodyPreview.tsx`, `WorkspaceSplitCompare.tsx`, `WorkspaceWelcomePane.tsx`, `WorkspaceInspector.tsx`, `WorkspaceStatusBar.tsx`)
+  - `src/components/ProductionBiblePanel.tsx` (2,074 → 986) → `src/components/bible/` (`biblePresets.ts`, `ComboPresetField.tsx`, `lookPayloadParser.ts`, `BibleSecondaryTabs.tsx`)
+  - `src/components/VideoStudioView.tsx` (1,899 → 825) → `src/components/video/` (`videoStudioHelpers.ts`, `VideoStudioCascade.tsx`, `VideoStudioRefFrames.tsx`, `VideoStudioVoiceLink.tsx`, `VideoStudioPromptBuilder.tsx`, `VideoStudioClipLibrary.tsx`)
+  - `src/components/ImageGenStudio.tsx` (1,861 → 969) → `src/components/image/` (`imageGenHelpers.ts`, `ImageGenTopCascade.tsx`, `ImageGenPickers.tsx`, `ImageGenConfigPanel.tsx`, `ImageGenPreviewPane.tsx`, `ImageGenLibrarySection.tsx`)
+  - `src/components/CustomApiModal.tsx` (1,746 → 918) → `src/components/api/` (`customApiPresets.ts`, `parseManifestObject.ts`, `CustomApiDiscoveredTable.tsx`, `CustomApiImportTab.tsx`, `CustomApiPresetsTab.tsx`)
+  - `src/components/AudienceFlowView.tsx` (1,577 → 978) → `src/components/audience/` (`audienceFlowHelpers.ts`, `filmSamples.ts`, `runBuildStorylineAi.ts`)
+  - `src/components/AudioStudioView.tsx` (1,054 → 989) → `src/components/audio/audioStudioTypes.ts`
+
+### v1.2.21 — Modular One-Click End-to-End Test Suite (`tests/e2e/`)
+- **Modular Test Suites (`tests/e2e/`)**:
+  - `helpers.mjs`: Shared runner with `readModuleBundle()` so split modules (`src/components/*/`, `src-tauri/src/`) are tested seamlessly as cohesive units.
+  - `01-config-structure.test.mjs`: JSON validity, 7-file version sync, strict **<= 1,000 lines/file** modularity ceiling, CSS `@import` cascade order, legacy branding/folder hygiene, and relative TS/TSX import resolution.
+  - `02-tauri-backend.test.mjs`: Rust module checks (`project_fs`, `pty_ops`, `ffmpeg_ops`), full `invoke()` ↔ `generate_handler![]` ↔ `pub fn` verification, folder layout sync, and global API persistence.
+  - `03-core-studios.test.mjs`: Navigation (`AppWorkspaceRouter`, `Sidebar`, `i18n`), `diskSync`, Image/Video/Audio studios, Book Publishers, VS Code Project Workspace, Story Studio, Video Editor, Production Bible, Audience Flow, Providers, Settings, Version History, Save & Undo/Redo.
+  - `04-prompts-keywords-ui.test.mjs`: Direct Literal Translation Lock, `expandAttachedKeywords` / `expandInlineKeywordTokens` across all 4 studios, instant collapse memoization & focus guards, `confirmOverwrite` safety dialogs, Day/Dark contrast CSS, and loading button polish.
+  - `05-build-checks.test.mjs`: Optional live `tsc --noEmit`, `vite build`, and `cargo check` targets.
+  - `README.md`: Quick guide for running tests on macOS, Linux, Windows, and npm.
+- **One-Click Launchers**: Updated `scripts/run-tests.mjs` orchestrator (supports `--with-build`, `--rust`, `--json`, `--suite=<name>`), added `scripts/test-all.sh` (macOS/Linux), `scripts/test-all.bat` (Windows), and `npm run test:rust`.
+
+### v1.2.22 — Fixed 26 JSX/TSX Parse Errors & Missing Imports Across Modularized Files
+- `src/components/AppMobileNav.tsx`: Moved JSX comment above `return (` to fix 7 cascading syntax errors.
+- `src/components/ProjectWorkspaceView.tsx`: Removed extra `</div>` after `<WorkspaceSplitCompare />`, added missing `</div>` closing `workbenchRef` flex row before `<WorkspaceStatusBar />`, and passed `handleMonacoMount` to `<WorkspaceBodyPreview />`.
+- `src/components/workspace/WorkspaceBodyPreview.tsx`: Added missing closing `</div>` before `</>`, imported `Editor` (`@monaco-editor/react`) and `File as FileIcon` (`lucide-react`), and accepted `handleMonacoMount` prop.
+- `src/components/workspace/WorkspaceInspector.tsx`: Removed stray `</div>` before `</>`.
+- `src/components/story/StoryStudioRightPreview.tsx`: Added missing closing `</div>` for the right-hand sticky column before `</>`.
+- `src/components/StoryStudioView.tsx`: Removed extra `</div>` after `<StoryStudioRightPreview />`.
+
+### v1.2.23 — Fixed All 410 Post-Split TypeScript Errors Across 58 Modularized Files
+- **Missing Imports & Renamed Types**: Fixed `FfmpegStatus` (`utils/tauri`), `ProjectWorkspaceInfo` (`utils/tauri`), `AdAsset` (replacing `GeneratedAsset`), `SpendEntry` (replacing `SpendLogEntry`), `Currency`, `BillingModel`, `STORAGE_KEYS.storyScenes`, `isStructuralChange` & `TYPING_COALESCE_MS` (`utils/undoHistory`), `defaultUnitForCategory`, `fmtTc`, `AUDIO_STYLES_BY_KIND`, `pad2`, `BEAT_META`, `PresetGroup`, `SAMPLE_CREATIVE_PROMPTS`, `makeDialogueForLang`, `cleanShotTitle`, `confirmOverwrite`, `openProjectFolder`, `openSystemTerminal`, `Editor` (`WorkspaceSplitCompare`), `useEffect`/`useRef`/`useState` (`createBookActionHandlers`), and missing Lucide icons (`BookOpen`, `ImageIcon`, `Clapperboard`, `FolderPlus`, `FileIcon`, `MapIcon`).
+- **Missing Parent → Child Props**: Wired `activeTab`, `manifestUrl`, `scenes`, `terminalOpen`/`setTerminalOpen`, `setUpdateModalOpen`, `ActiveModelBanner`, `charNameGroups`, `copyText`, `findFallbackImage`, `pageSaveFlashId`, `adAssets`, `assetCategory`/`setAssetCategory`, `badgeStyles`, `currency`, `onUpdateProviderModel`, `keyframeAssets`, `onLog`, `onOpenTerminalDrawer`, and `audience`/`defaultDialogueLang` (`parseLlmOutputToScenes`). Removed stale `theme={theme}` props from `WorkspaceBodyPreview` & `WorkspaceSplitCompare`.
+- **Declaration Order & Strict Types**: Reordered `createQuickShotActions` & `createStoryGroupActions` in `StoryStudioView.tsx` to resolve `TS2448`/`TS2454`; declared `bn` before use in `AudienceFlowView.tsx`; cast `nm` to `String(nm)` in `StoryStudioGroupBody.tsx`; and annotated all extracted callback parameters to eliminate `TS7006`/`TS7031` implicit-any errors under strict mode.
+
+### v1.2.24 — Cleared Final 22 TypeScript Errors (Zero Remaining)
+- `src/components/api/CustomApiPresetsTab.tsx` & `CustomApiModal.tsx`: Removed redundant `activeTab` guard inside `CustomApiPresetsTab` and dropped unused `activeTab` prop.
+- `src/components/api/parseManifestObject.ts`: Added optional `manifestUrl = ""` parameter and fixed `detectModelCategory` object literal.
+- `src/components/AudienceFlowView.tsx`: Declared `const bn = language === "bn";` before `handleBuildStorylineAndScenes` and `getFilmSamples(bn)`.
+- `src/components/audio/audioStudioTypes.ts`: Exported `AUDIO_STYLES_BY_KIND` and `pad2`.
+- `src/components/bible/BibleSecondaryTabs.tsx`: Added optional `charNameGroups` prop to `BibleSecondaryTabsProps` and destructuring.
+- `src/components/story/createStoryGroupActions.ts` & `StoryStudioView.tsx`: Moved `SAMPLE_CREATIVE_PROMPTS` and `makeDialogueForLang` into the factory return object and destructured them before `createBulkGenerateActions`.
+- `src/components/story/parseLlmOutputToScenes.ts`: Narrowed `defaultDialogueLang` parameter type to `"en" | "bn" | "hi" | "multi"`.
+- `src/hooks/useGlobalHistory.ts`: Replaced remaining `GeneratedAsset` → `AdAsset` and `SpendLogEntry` → `SpendEntry` in `UseGlobalHistoryParams`.
+
+### v1.2.25 — Fixed Final `BibleSecondaryTabs` Type Error (`PresetGroup[]`)
+- `src/components/bible/BibleSecondaryTabs.tsx`: Imported `PresetGroup`, typed `charNameGroups?: PresetGroup[]`, and defaulted destructured `charNameGroups = []`.
+
+### v1.2.26 — Fixed All Rust Compilation Errors & CSS `@import` Order Warning
+- `src/index.css`: Moved all three `@import "./styles/..."` statements above `@tailwind base;` to clear PostCSS warnings.
+- `src-tauri/src/ffmpeg_ops.rs` & `src-tauri/src/project_fs.rs`: Removed trailing dangling `///` doc comments that prevented both modules from compiling.
+- `src-tauri/src/pty_ops.rs`: Added `use std::path::Path;`, removed unused `Deserialize` import, and added `#[derive(Debug, Clone, Serialize)]` on `PtySpawnInfo`.
+
+### v1.2.27 — Fixed Final 2 Rust Compilation Issues (`PROJECT_FOLDERS` & Stray Derive)
+- `src-tauri/src/pty_ops.rs`: Made `PROJECT_FOLDERS` `pub const`.
+- `src-tauri/src/project_fs.rs`: Imported `crate::pty_ops::PROJECT_FOLDERS` and removed stray `#[derive(Debug, Clone, Serialize)]` above `pub fn slugify_project_name`.
+
+### v1.2.28 — Eliminated Severe Typing Lag (Debounced History, Storage, Preview & Memoized Cards)
+- `src/hooks/useGlobalHistory.ts`: Debounced `getSnapshotFingerprint`, `isStructuralChange`, and `cloneHistorySnapshot` by `450ms` so zero deep cloning / JSON stringifying runs on individual keystrokes (initial load, undo/redo, and reset stay immediate).
+- `src/App.tsx`: Debounced synchronous `localStorage.setItem(JSON.stringify(...))` persistence by `500ms` across `audience`, `shotDivisions`, `scenes`, `adAssets`, `cartoonScenes`, `comicPanels`, and `timelineClips` inside a single coalesced timer.
+- `src/components/StoryStudioView.tsx`: Added `300ms` debounced preview state driving `storyboardMd` and `storyboardHtml`; explicit Save/Download `.md` actions still generate fresh output immediately.
+- `src/components/story/`: Wrapped `StoryStudioRightPreview`, `StoryStudioSceneGroupHeader`, and `StoryStudioGroupBody` in `React.memo(...)` to cut redundant re-renders during typing.
+
+### v1.2.29 — Zero-Latency Buffered Typing & Idle Persistence
+- Added `src/components/common/BufferedField.tsx` (`BufferedInput` & `BufferedTextarea`) with local draft state, 260–280ms debounced commit, and instant flush on blur/Enter/unmount so keystrokes cause 0 root `<App />` re-renders.
+- Upgraded all text inputs/textareas in `StoryStudioGroupBody.tsx` (8 fields) and `StoryStudioSceneGroupHeader.tsx` (2 fields) to `BufferedInput` / `BufferedTextarea`.
+- Moved `bibleSyncCandidates` onto `debouncedPreview` and relaxed preview debounce to `650ms` in `StoryStudioView.tsx`.
+- Upgraded `useGlobalHistory.ts` debounce from `450ms` → `1500ms` with `requestIdleCallback` scheduling.
+- Extracted `src/hooks/useIdleProjectPersistence.ts` for diff-aware `1500ms` idle `localStorage` persistence (only changed slices serialized) with `beforeunload` flush safety.
+
+### v1.2.30 — Master Storyboard Preview Scope, Lazy Render & CSS Virtualization
+- Added `src/hooks/useStoryboardPreview.ts` with persistent `S<N> | All` preview scope (defaulting to active scene only so WKWebView renders ~50–100 DOM nodes instead of 5,000+), lazy computation (skips MD/HTML when hidden, skips HTML in MD code mode), and `getFullStoryboardMd()` so Copy / Save / Download `.md` always export the complete script.
+- Added compact `S<N> | সব/All` toggle and `previewCount/total` badge in `StoryStudioRightPreview.tsx`.
+- Added CSS `content-visibility: auto; contain-intrinsic-size: auto 180px;` to top-level blocks in `.storyboard-html-preview` (`src/styles/storyboard-and-editor.css`) so off-screen shots are skipped during paint/layout even in `All` mode.
+
+### v1.2.31 — Universal Last-State Persistence Across All Studios & App Restarts
+- Added reusable `src/hooks/usePersistedState.ts` hook backed by `localStorage` so every screen and studio restores its exact last state synchronously when switching tabs or reopening the app.
+- **Book Publishers (`BookPublishers.tsx`, `StoryBookMode.tsx`, `ComicBookMode.tsx`):** Persisted `mode` (Story/Comic), `activePageIdx`, `activePanelIdx`, `comicChapterFilter`, `showPagePrompt`, `collapsedBookChapters`, `collapsedComicChapters`, and inner left-list scroll positions (`afas_bp_book_list_scroll_v1`, `afas_bp_comic_list_scroll_v1`).
+- **Film Concept & Bible (`AudienceFlowView.tsx`, `ProductionBiblePanel.tsx`):** Persisted `flowMode`, `activeDivIndex`, and active Bible `tab`.
+- **Image, Audio, Video & Editor Studios (`ImageGenStudio.tsx`, `AudioStudioView.tsx`, `VideoStudioView.tsx`, `VideoEditorView.tsx`):** Persisted all active kinds/modes, scene/shot/character/location/prop/folder filters, selected IDs, subtitle burn mode, left library tab, effect category filter, and `finalShotIdx`.
+- **API Hub & Project Workspace (`ApiHubView.tsx`, `ProjectWorkspaceView.tsx`):** Persisted `categoryFilter`, `mdViewMode`, `explorerOpen`, and `rightPanelTab`.
+
+### v1.2.32 — True Fresh Multi-Project Creation & Blank Folder Isolation
+- Fixed critical bug where `Create Folder` and opening an empty/blank folder (`openOrInitProjectFolder`) passed `getManifestJson()` — accidentally cloning the previous project's entire data into new projects.
+- Added `src/utils/blankProject.ts` with `createBlankAudience`, `createBlankProjectManifestJson`, and `clearProjectViewStateFromStorage`.
+- Updated `ProjectWorkspaceView.tsx` and `ProjectManagerModal.tsx` so creating a new project or selecting an empty folder initializes a **100% fresh blank `project.json`** (existing projects with `project.json` still load untouched from disk).
+- Updated `handleProjectActivated` in `src/App.tsx` to clear stale per-project UI pointers when switching folders and cleanly replace all 8 project data slices so multiple projects stay strictly isolated.
+
+### v1.2.33 — Fix ProductionFormat Type in blankProject.ts
+- Fixed `TS2322` in `src/utils/blankProject.ts`: changed `format: "ai_film"` to valid `ProductionFormat` union value `"youtube_16_9"`.
+
+### v1.2.34 — Direct Native New Project Button & Side-by-Side Split Workspace Fix
+- Replaced `New / Open` (drawer toggle) with direct **`New Project`** button (`handleNewProject`) that immediately opens the native OS File Explorer / folder dialog so you can create or pick a fresh empty folder with zero setup drawer popping open below.
+- Kept **`Open Project`** (`handlePickFolder`) for opening existing project folders from disk.
+- Fixed dual/split editor layout in `ProjectWorkspaceView.tsx`: wrapped `WorkspaceBodyPreview` and `WorkspaceSplitCompare` in a horizontal `flex-row` container so split panes render properly side-by-side with the draggable vertical sash.
+
+### v1.2.35 — Full Split Workspace (Left/Right & Top/Bottom, Swap, Drag-to-Close & Explorer Drop)
+- Added persistent **`splitDirection`** (`horizontal` Left/Right vs `vertical` Top/Bottom) toggle and **`Swap`** button in `WorkspaceSplitCompare.tsx` and `ProjectWorkspaceView.tsx`.
+- Upgraded `startDragResize` so dragging the divider to either extreme edge (`< 8%` or `> 92%`) cleanly **collapses/closes** that split pane (also works for left Explorer `< 90px` and right Inspector `< 100px`).
+- Added direct Explorer file drag-and-drop (`application/x-afas-file`) and tab drag-and-drop (`application/x-afas-tab`) onto **both** primary (`WorkspaceBodyPreview.tsx`) and secondary (`WorkspaceSplitCompare.tsx`) split panes.
+
+### v1.2.36 — Split Workspace Visual Polish, Left-Edge Drag-to-Close & Shift+Click Right Open
+- Replaced light-mode-broken `bg-slate-900` classes on `⇅`/`⇄` and `Swap` buttons in `WorkspaceSplitCompare.tsx` with explicit VS Code dark inline styles (`#2d2d30` / `#3e3e42` / `#e5e7eb`).
+- Upgraded `startDragResize` in `ProjectWorkspaceView.tsx` to compute live pointer percentage from `splitContainerRef.getBoundingClientRect()` with a transparent full-screen drag overlay (`isDraggingSash`) so Monaco `<Editor />` never swallows `mousemove` events — both left/top (`<= 10%`) and right/bottom (`>= 90%`) drag-to-close now trigger cleanly.
+- Added `Shift+Click` / `Alt+Click` on any Explorer file to open it directly in the **Right/Bottom** split pane alongside the left file (clicking normally when the right pane is focused also opens directly there).
+
+### v1.2.37 — Exact VS Code Symmetrical Editor Groups (Split Workspace Rebuild)
+- Added `src/components/workspace/WorkspaceEditorGroup.tsx` and `src/components/workspace/WorkspaceSplitHost.tsx` providing identical VS Code-style editor groups for **both** Left/Top and Right/Bottom panes: dedicated `#252526` tab bar with active `#14b8a6` top accent, dirty dot, `×` close button, folder › file breadcrumb bar, inline `Copy`/`Save` buttons, and full visualization support for JSON/code, Markdown split preview, images, video, audio, and PDF in **both** panes.
+- Replaced the mismatched tab bar + white `<select>` dropdown layout in `ProjectWorkspaceView.tsx` with two symmetrical `WorkspaceEditorGroup` panes separated by a full-height (or full-width in vertical mode) draggable highlighted sash starting from the very top of the tab bar.
+- Styled all editor group chrome with explicit VS Code dark inline hex colors so Day Mode never turns buttons/dropdowns white-on-white.
+
+### v1.2.38 — Fix getLocalMediaUrl Import in WorkspaceEditorGroup.tsx
+- Fixed `TS2305` in `src/components/workspace/WorkspaceEditorGroup.tsx`: imported `getLocalMediaUrl` from `../../utils/tauri` instead of `./workspaceHelpers`.
+
+### v1.2.39 — Independent Split Groups, Split Down Button & Global Color-Coded Error Capture
+- Fixed `closeTab` in `ProjectWorkspaceView.tsx` to be strictly **group-independent**: closing tabs in the Left/Top group never closes or steals from the Right/Bottom split pane, and closing all tabs on either side cleanly leaves that side as a blank drop-ready workspace.
+- Added **both** `Split Right (|)` and `Split Down (—)` buttons directly on Group 1's tab bar (`WorkspaceEditorGroup.tsx` + `WorkspaceSplitHost.tsx`), supporting resizable horizontal and vertical splits.
+- Added `src/hooks/useGlobalErrorCapture.ts` wired into `src/App.tsx` to capture uncaught runtime errors, unhandled promise rejections, `console.error` (**red**), and `console.warn` (**yellow**) with file/line/stack details in the Debug Console.
+
+### v1.2.40 — Day Mode Contrast & Hover Fix for Workspace Activity Bar Icons
+- Fixed Day Mode invisibility/hover issues on the left VS Code Activity Bar icons (`FolderOpen`, `Search`, `Columns2`, `PanelRight`) by adding protected `.vscode-activity-bar .vscode-ab-btn` CSS rules in `src/styles/storyboard-and-editor.css` for idle (`#cbd5e1`), active (`#2dd4bf` + left indicator bar), and hover (`#ffffff` on `rgba(255,255,255,0.12)`).
+- Also updated the Split icon in `WorkspaceActivityBar.tsx` to work even with 0 or 1 open tabs so clicking it opens the blank drop-ready split pane cleanly.
+
+### v1.2.41 — Strict Group-Scoped Split Tab Title & Content Sync
+- **1:1 Group-Scoped Tabs (`ProjectWorkspaceView.tsx`)**: Strictly scoped `activeTab` to `leftTabs` and `compareTab` to `rightTabs`, eliminating cross-pane mismatches where a tab's title appeared in one split pane while its editor content rendered in the other (both Left/Right and Top/Bottom splits).
+- **Preserve Left Active Tab on Right Open**: Updated `openFileInGroup` so opening or dragging a file into the right/bottom split pane saves and restores the left/top group's `activeTabPath` instead of hijacking it.
+- **Asymmetric Auto-Close Behavior**: Closing the last tab in the **Right/Bottom** split group now automatically closes the secondary split bar (`setSplitCompareEnabled(false)` and refocuses `"left"`). Closing all tabs in the **Left/Top** split group leaves the left pane blank/drop-ready while keeping the right/bottom pane open.
+- **Line-Count Hygiene**: Compacted import formatting and removed duplicate blank lines in `ProjectWorkspaceView.tsx` to remain strictly under the 1,000-line file limit.
+
+### v1.2.42 — Day Mode Markdown Preview & Full Color-Contrast Audit
+- **Complete Day Mode Markdown Preview Contrast (`storyboard-and-editor.css`)**: Added explicit `html.light .storyboard-html-preview` overrides for `p`, `ul`, `ol`, `li`, `em`, `span`, `h1`–`h4`, `strong`, `a`, `hr`, `blockquote`, `code`, `pre`, `pre code`, `table`, `thead`, `th`, and `td` (with `!important`) so inline dark-mode styles from `markdown.ts` can never render pale gray text on a white `#f8fafc` preview background.
+- **Unified Preview Containers (`WorkspaceInspector.tsx`, `WorkspaceBodyPreview.tsx`)**: Replaced `prose-invert` in the workspace Inspector and added `storyboard-html-preview` to `WorkspaceBodyPreview.tsx` so every Markdown preview surface follows Day/Night mode consistently.
+- **Tailwind Day Mode Audit (`theme-contrast.css`)**: Audited all `text-*` and `bg-slate-*` classes across `src/` and added missing Day Mode high-contrast overrides for `text-yellow-200`, `text-orange-200`, `text-blue-200`, and `text-red-200`.
+
+### v1.2.43 — Full Reference Analyzer Suite (Image, Audio, Video & Text)
+- **Project Disk Storage (`09_references/`)**: Added `09_references/images`, `audio`, `videos`, `texts`, `extracted_frames`, and `analysis_cache` to `PROJECT_FOLDERS` (`src-tauri/src/pty_ops.rs`) plus `copy_file_to_dir` command (`src-tauri/src/project_fs.rs`, `src-tauri/src/main.rs`, `src/utils/tauri.ts`).
+- **Types, Storage & AI Engine (`src/types/references.ts`, `src/utils/referenceStorage.ts`, `src/utils/referenceAnalyzer.ts`)**: Implemented disk-first + `localStorage`-fallback `references_index.json` persistence, FFprobe metadata probing, FFmpeg video keyframe extraction, single/batch AI reference analysis outputting pure English prompt tokens, and AI Film Concept & Resource Checklist synthesis.
+- **Modular 3-Column Workbench (`src/components/references/`)**: Added `ReferenceAnalyzerView.tsx`, `ReferenceLibraryPane.tsx`, `ReferencePreviewPane.tsx`, `ReferenceInspectorPane.tsx` (Role, Scope, 0.1–1.0 Influence Weight, quick studio links, Day/Night contrast safe), and reusable `ReferenceAttachBar.tsx`.
+- **App Integration**: Added `Reference Analyzer` (`"references"`) tab to `StudioTab`, `Sidebar.tsx`, `App.tsx`, and `AppWorkspaceRouter.tsx`, displaying `ReferenceAttachBar` across Image Gen, Video Gen, Audio, and Story studios.
+
+### v1.2.44 — Project Folder Structure Cleanup & Duplicate Removal
+- **Removed Duplicate `04_books/` Writes (`BookPublishers.tsx`)**: Eliminated redundant writes to `04_books/translations.json` and `04_books/comic_translations.json` because both are already saved per-language inside `06_storybook_flipbook/<lang>/`.
+- **Lazy `06_storybook_flipbook/` Creation (`pty_ops.rs`, `ProjectManagerModal.tsx`, `workspaceHelpers.tsx`)**: Stopped pre-creating empty `06_storybook_flipbook/storybook_pdf` and `flipbook_pages` folders in every new film project; they are now created only when Book Publishers saves content.
+- **Synced Project Structure Preview**: Added `09_references/` to `ProjectManagerModal.tsx` to match the active Reference Analyzer folder structure.
+
+### v1.2.45 — Non-Destructive Folder Rename, Merge & Legacy Migration
+- **Safe Rust Folder Engine (`src-tauri/src/project_fs.rs`, `src-tauri/src/main.rs`)**: Added `safe_rename_or_merge_dir`, which performs atomic renames when the target does not exist and recursively merges files without **ever** overwriting or deleting existing files (conflicting files stay untouched at source and are reported).
+- **Migration Utilities (`src/utils/folderMigration.ts`, `src/utils/tauri.ts`)**: Added `renameProjectFolderSafely` (with `..` traversal protection) and `migrateLegacyProjectFolders` (one-click `04_books/` → `06_storybook_flipbook/` safe merge).
+- **Workspace UI (`SafeFolderRenameModal.tsx`, `WorkspaceTitleBar.tsx`, `ProjectWorkspaceView.tsx`)**: Added a dedicated `FolderSync` button in the workspace title bar opening the safe rename/merge & legacy migration modal and refreshing the Explorer tree upon completion.
+
+### v1.2.46 — Strict File-Only Reference Drops, Binary Design File Guard & Disk Delete
+- **Prevent Accidental Parent-Folder Project Opens (`src-tauri/src/project_fs.rs`)**: `open_or_init_project_folder` now strictly accepts only directories or an explicit `project.json` file; dropping a regular media/design file (e.g. from `~/Downloads`) no longer converts its parent folder into a studio project.
+- **Native File-Only Reference Drops (`ReferenceAnalyzerView.tsx`, `ReferenceLibraryPane.tsx`, `project_fs.rs`)**: Added `is_directory_path` Rust check + HTML5 `webkitGetAsEntry()?.isDirectory` guard so Reference Analyzer strictly imports individual files into `09_references/<group>/` and rejects dropped folders.
+- **Delete Directly from Left Library + Disk Cleanup**: Added a Trash button on every item card inside `ReferenceLibraryPane.tsx`; confirming deletion removes the item from `references_index.json` **and** deletes its file, `analysis_cache/<id>.json`, and `extracted_frames/<id>/` folder from `09_references/` on disk.
+- **Binary Design File Guard (`references.ts`, `ReferencePreviewPane.tsx`)**: Classified `.psd`, `.ai`, `.eps`, `.tiff`, `.raw`, and `.heic` as `"image"` instead of `"text"`, prevented reading binary files with `file.text()`, and added a clean non-raster preview notice.
+
+### v1.2.47 — TypeScript Build Hotfix (`TS2322` & `TS2304`)
+- **Fixed `TS2322` (`ProjectWorkspaceView.tsx`, `SafeFolderRenameModal.tsx`)**: Passed `activeProjectPath ?? undefined` and widened `SafeFolderRenameModalProps.activeProjectPath` to `string | null`.
+- **Fixed `TS2304` (`WorkspaceTitleBar.tsx`)**: Added missing `FolderSync` icon import from `lucide-react`.
+
+### v1.2.48 — Import Syntax Hotfix (`TS1005`)
+- **Fixed `TS1005` (`WorkspaceTitleBar.tsx:2`)**: Added missing comma between `FolderPlus` and `FolderSync` in the `lucide-react` import statement.
+
+### v1.2.49 — PDF Preview + Text Extraction & WKWebView-Safe Delete Confirmation Modal
+- **Fixed Reference Delete Button on macOS WKWebView (`ReferenceAnalyzerView.tsx`)**: Replaced `window.confirm(...)` (which silently returns `false` inside Tauri v2 WKWebView) with an in-app React confirmation modal that reliably deletes the entry from `references_index.json` **and** removes the file, `analysis_cache/<id>.json`, and `extracted_frames/<id>/` from `09_references/` on disk.
+- **PDF Preview + Automatic Text Extraction (`project_fs.rs`, `main.rs`, `tauri.ts`, `ReferencePreviewPane.tsx`)**: Added `extract_pdf_text` Rust command (using `pdftotext` or Python `pypdf`/`PyPDF2`/`fitz` with zero extra Cargo deps) plus a **`PDF Preview | Extracted Text`** toggle and **`Extract PDF Text`** button so PDFs can be read visually AND converted to editable text for AI analysis.
+
+### v1.2.50 — Live Expandable Reference Drawer & Real `Use in Studio` Handoff
+- **Real `Use in Studio` Handoff (`ReferenceAnalyzerView.tsx`)**: Clicking `Image Gen`, `Video Gen`, `Audio`, or `Story` now saves the selected reference ID (`afas_focused_reference_id_v1`), copies its English prompt tokens to the clipboard, enables the reference if muted, dispatches `afas_references_updated`, and navigates directly to the target studio.
+- **Expandable Live Reference Drawer (`ReferenceAttachBar.tsx`)**: Upgraded the studio attach bar into a live expandable drawer displaying each active reference's name, role, weight %, English prompt tokens, color palette swatches, a **`Sent`** highlight badge for the reference just sent from Reference Analyzer, and one-click **`Copy`** / **`Copy All Tokens`** feedback.
+
+### v1.2.51 — Working Story Book & Comic Book Print / PDF Exporter
+- **Printable Book HTML Generator (`src/utils/bookPrintExporter.ts`)**: Generates a clean, white-paper A4 print-ready HTML edition with cover page, Bengali/Unicode font stack, Story Book (`PDF Book` & `Audio Story` modes) and Comic Book speech-bubble panel layouts.
+- **In-App Print / PDF Preview Modal (`BookPrintPreviewModal.tsx`, `BookHeaderToolbar.tsx`, `BookPublishers.tsx`)**: Replaced bare `window.print()` (which fails inside macOS Tauri WKWebView) with a live preview modal featuring **`Print / Save PDF`**, **`Download HTML`** (always works on any OS/browser), auto-save to `06_storybook_flipbook/storybook_pdf/` in Tauri desktop mode, and a **`Folder`** shortcut button.
+
+### v1.2.52 — Book Print Exporter TypeScript Hotfix
+- **Aligned Types (`bookPrintExporter.ts`, `BookPublishers.tsx`)**: Updated `mode` union from `"story" | "comic"` to `"storybook" | "comic"`, `storyBookFormat` from `"pdf_book" | "audio_story"` to `"pdf" | "audio"`, and matched `ComicBubble` field name (resolved all 6 TS errors).
+
+### v1.2.53 — Sequential Per-Scene Shot Numbering Across Image, Audio & Video Studios
+- **Fixed Non-Sequential Shot Numbers (`Shot 70, 71, 72...` → `Shot 1, 2, 3...`)**: Updated `cleanShotTitle` (`imageGenHelpers.ts`) and per-scene dropdown counters in `ImageGenTopCascade.tsx`, `ImageGenStudio.tsx`, `AudioStudioView.tsx`, and `VideoStudioCascade.tsx` so every Scene displays clean sequential shot numbering (`Scene 1 · Shot 1`, `Scene 1 · Shot 2`, `Scene 1 · Shot 3`...).
+
+### v1.2.54
+- **Identical Character Look Variant Generator with Auto Face-Identity Lock** (`ImageGenStudio`, `CharacterLookVariantPanel`, `useCharacterLookLock`, `ImageGenLibrarySection`, `imageGenHelpers`):
+  - Added per-character **Master Base Face Anchor** (`afas_img_char_base_face_v1`) with Upload/Replace/Clear and one-click **Lock Face** button directly on saved `character_sheet` library cards.
+  - Added clickable **Look Variant Chips** (`Base Identity` + all Production Bible `looks[]` such as Bridal, Night, Casual) inside `Character Design`.
+  - Selecting any Look variant automatically locks `img2img` mode with the character's Base Face (`strength: 0.45`), injects an explicit facial-identity lock English prompt (separating look positive/negative story notes from graphical `negative_prompt`), appends `IDENTITY_LOCK_NEGATIVE_GUARD` to `negativePrompt`, and organizes saved outputs under `03_images/characters/<char>/looks/<look>/`.
+- Kept every file in `src/` strictly `<= 1,000` lines by extracting `useCharacterLookLock.ts` (`ImageGenStudio.tsx` = 980 lines).
+
+### v1.2.55
+- **Deep Detailed Reference Analysis Report & Character Look Variant Auto-Fill** (`references.ts`, `referenceAnalyzer.ts`, `ReferenceDetailedReportPanel.tsx`, `ReferenceInspectorPane.tsx`, `ReferenceAnalyzerView.tsx`, `AppWorkspaceRouter.tsx`):
+  - Upgraded `analyzeReferenceItem` (`maxTokens: 2800`) to generate a comprehensive director-grade breakdown: `detailedReport`, 15–25 granular `keywords[]`, 6–12 exact `motionStrings[]`, lighting/audio/pacing/script/continuity details, and a complete 7-field `characterLookDraft`.
+  - Kept strict separation between Look Disadvantages/Emotional Constraints (`negativeNotes`) and graphical `negative_prompt`.
+  - Added `ReferenceDetailedReportPanel` below the 3-column workbench with one-click copy buttons (`Copy Full Report`, `Copy All` keywords/motions, `Copy Look JSON`) and editable auto-fill for all 7 `CharacterLookVariant` fields (`label`, `wardrobe`, `positiveNotes`, `negativeNotes`, `poseAction`, `voiceStyle`, `linkedProps`).
+  - Wired `audience` and `onChangeAudience` from `AppWorkspaceRouter` so users can save directly into any character as a **new** or **updated** Look Variant in one click.
+
+### v1.2.56
+- **Reference Library Image & Video Thumbnails** (`ReferenceThumbnail.tsx`, `ReferenceLibraryPane.tsx`, `ReferenceDetailedReportPanel.tsx`):
+  - Added reusable `ReferenceThumbnail` component rendering live `<img>` thumbnails for raster image references and keyframe/first-frame `<video src="...#t=0.1">` thumbnails with film badge for video references (graceful fallback to icon tile on load error or non-raster formats like PSD/AI/RAW/TIFF).
+  - Replaced plain 32×32 icon boxes in `ReferenceLibraryPane` with crisp 48×48 (`h-12 w-12`) thumbnails and added a matching 44×44 thumbnail in the `ReferenceDetailedReportPanel` header.
+
+### v1.2.57
+- **Scrollable Viewport-Locked Reference Workbench** (`ReferenceAnalyzerView.tsx`, `ReferenceLibraryPane.tsx`, `ReferencePreviewPane.tsx`, `ReferenceInspectorPane.tsx`):
+  - Locked the 3-column Reference Analyzer grid to desktop viewport height (`lg:h-[calc(100vh-215px)] lg:max-h-[760px]`) so long reference libraries (30+ items) never stretch off-screen.
+  - **Left Pane (`ReferenceLibraryPane`)**: pinned Header, Group Tabs, and Search bar at top (`shrink-0`); scrolling now happens strictly below the Search bar (`min-h-0 flex-1 overflow-y-auto`).
+  - **Right Pane (`ReferenceInspectorPane`)**: pinned Header at top, scrollable controls & analysis summary in the middle, and pinned **`Use in Studio`** quick-action footer at the bottom so action buttons are always visible.
+
+### v1.2.58
+- **Organized 5-Tab Reference Report with Environment, Hero Prop & Studio Briefs** (`references.ts`, `referenceAnalyzer.ts`, `ReferenceDetailedReportPanel.tsx`, `ReferenceStudioBriefsTab.tsx`, `ReferenceAnalyzerView.tsx`, `ReferenceInspectorPane.tsx`):
+  - Expanded `analyzeReferenceItem` (`maxTokens: 3200`) to extract **`environmentDraft`**, **`propDraft`**, and structured **`studioBriefs`** (`imageGen`, `audioGen`, `videoGen`) alongside `detailedReport`, `keywords[]`, `motionStrings[]`, and the 7-field `characterLookDraft`.
+  - Reorganized `ReferenceDetailedReportPanel` into a compact, same-screen **5-tab layout** (`Overview`, `Character Look`, `Environment`, `Hero Prop`, `Image / Audio / Video`) with `max-h-[320px]` inner scroll so everything stays clean and reachable without endless vertical sprawl.
+  - Added 1-click **Save Environment** (`environmentCards`) and **Save Hero Prop** (`propCards`) actions right alongside **Save Character Look**, plus dedicated **Copy** and **Send to Studio** buttons for Image, Audio, and Video generation briefs.
+  - All extracted analysis JSONs continue persisting directly inside `09_references/analysis_cache/<id>.json`.
+
+### v1.2.59
+- **Resilient JSON Parse Fix & Side-by-Side Analyze / Report Buttons** (`llm.ts`, `referenceAnalyzer.ts`, `ReferenceInspectorPane.tsx`):
+  - Added `escapeControlCharsInStrings` inside `sanitizeJsonCandidate` (`src/utils/llm.ts`) to escape literal newlines, carriage returns, tabs, and invalid backslash escapes inside quoted LLM JSON strings (resolving WKWebView `JSON Parse error: Unable to parse JSON string`).
+  - Added regex/raw-text fallback around `extractJsonObject` in `analyzeReferenceItem` and raised `maxTokens` to `4096` so large detailed reports never crash on local/smaller LLMs.
+  - Placed **`Analyze AI`** and compact **`Report ↓`** buttons side-by-side in `ReferenceInspectorPane` (removing the duplicate bottom jump button inside the analysis box).
+
+### v1.2.60
+- **Removed Duplicate Per-Card Delete Button in Reference Library** (`ReferenceLibraryPane.tsx`):
+  - Removed the redundant per-card Trash button next to each thumbnail so deletion is handled cleanly from the single Delete button in the `Analyzer & Controls` header, giving reference names extra horizontal space.
+
+### v1.2.61
+- **Docked Bottom-Right Reference Tray & Compact Side-by-Side Studio Briefs** (`ReferenceAttachBar.tsx`, `ReferenceStudioBriefsTab.tsx`):
+  - Converted `ReferenceAttachBar` from a top-of-page banner into a sleek **bottom-right floating pill & expandable drawer** (`fixed bottom-4 right-5 z-40`) with thumbnails, `Sent` badge, per-item `Copy`, and `Copy All`, keeping the top of Image/Audio/Video/Story studios completely clean.
+  - Added compact sub-tabs (**`All 3 Side-by-Side`** | **`Image`** | **`Audio`** | **`Video`**) inside `ReferenceStudioBriefsTab` so all three generation briefs can be scanned together at a glance or viewed individually inside a tight same-screen layout.
+
+### v1.2.62
+- **Unified Single-Location Reference Dock Across All 4 Studios** (`AppWorkspaceRouter.tsx`):
+  - Confirmed `ReferenceAttachBar` is the **only** reference overlay mounted across all 4 `Use in Studio` destinations (`Image Gen`, `Video Gen`, `Audio Studio`, `Story Studio`), with zero top-of-page duplicate banners anywhere in `src/`.
+  - Relocated its mount to the bottom of `<main>` right alongside its `fixed bottom-4 right-5 z-40` docked floating layout for clean DOM stacking order.
+
+### v1.2.63
+- **Exact Video Player Snapshot Button in Reference Analyzer** (`ReferencePreviewPane.tsx`, `ReferenceAnalyzerView.tsx`):
+  - Added a **`Snapshot`** button (Camera icon) right beside **`Extract Frames`** inside the video reference preview.
+  - Captures the exact current frame at `video.currentTime` (whether playing or paused) via built-in FFmpeg (`ffmpeg -y -ss <sec> -i ... -frames:v 1 -q:v 2`) into `09_references/extracted_frames/<id>/snapshot_<ms>.jpg` in Tauri mode (with offscreen `<canvas>` fallback in web mode) and appends it directly to `extractedFrames` (and automatically updates the video thumbnail if none existed).
+
+### v1.2.64
+- **Save Video Snapshot / Keyframe as Standalone Image Reference** (`ReferencePreviewPane.tsx`, `ReferenceAnalyzerView.tsx`):
+  - Added a compact **`Save` / `সেভ`** (`ImagePlus`) button right beside each frame label inside the `Extracted Keyframes` / Snapshots grid.
+  - Clicking it copies the snapshot into **`09_references/images/`** (Tauri desktop mode via `copyFileToDir`) or stores its image data URL in web mode, adds it to the Reference Library as a standalone **`image`** reference, switches the filter if needed, and selects it immediately so users can run dedicated **Image Analysis** on that exact frame.
+
+### v1.2.65
+- **VideoGenStudio Reference Video, Character Lock, Auto Motion Import & Motion Override Panel** (`VideoStudioMotionTransferPanel.tsx`, `VideoStudioView.tsx`):
+  - Added a collapsible **`Reference Video Motion Transfer & Character Lock`** panel directly inside **VideoGenStudio**.
+  - **Reference Video Selector**: pick analyzed video references from `09_references/videos/` (auto-synced via `afas_references_updated`) or upload any local video, with inline preview, **`Motion Control Mode`** (`Prompt-Guided Motion`, `DWPose / ComfyUI`, `Kling / Runway Act-One`), and **`Motion Strength`** slider (`0.10–1.00`).
+  - **Character & Look Lock**: select any Production Bible character & Look Variant, automatically reading locked Base Face anchors (`afas_img_char_base_face_v1`) from ImageGenStudio with live thumbnail & lock badge.
+  - **Auto Motion Import & Override Prompt**: auto-imports `motionStrings[]`, camera direction, pacing & transitions from the selected analyzed video reference, lets users write custom **`Motion Override Changes`**, and injects the combined block non-destructively into `assembledPrompt` (plus 1-click **`Apply to Motion Prompt`**).
+
+### v1.2.66
+- **Fixed `Invalid regular expression: missing terminating ] for character class` in Reference Analyzer** (`referenceAnalyzer.ts`, `llm.ts`):
+  - Replaced the template-literal `new RegExp(...)` inside `grabField` (`src/utils/referenceAnalyzer.ts`) with a zero-RegExp character scanner so unescaped backslashes can never trigger a `RegExp` syntax error.
+  - Fixed the extra backslash emitted in `escapeControlCharsInStrings` (`src/utils/llm.ts`) for invalid JSON escape sequences.
+
+### v1.2.67
+- Fixed TypeScript error `TS2322` in `src/components/VideoStudioView.tsx:832` where `audience?: AudienceProfile` was passed to `VideoStudioMotionTransferPanel` whose prop required non-optional `AudienceProfile`.
+- Updated `VideoStudioMotionTransferPanelProps.audience` to optional (`AudienceProfile | undefined`) with safe optional chaining (`audience?.characterCards || []`).

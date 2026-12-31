@@ -1,7 +1,7 @@
 {
   "name": "ai-film-studio-pro",
   "private": true,
-  "version": "1.0.162",
+  "version": "1.2.67",
   "type": "module",
   "description": "AI Film Studio Pro \u2014 Hybrid local-first & cloud AI film, storyboard, voiceover, comic flipbook, and multi-track NLE desktop studio.",
   "scripts": {
@@ -17,7 +17,8 @@
     "clean:deep": "node scripts/clean.mjs --deep",
     "test": "node scripts/run-tests.mjs",
     "test:e2e": "node scripts/run-tests.mjs",
-    "test:full": "node scripts/run-tests.mjs --with-build"
+    "test:full": "node scripts/run-tests.mjs --with-build",
+    "test:rust": "node scripts/run-tests.mjs --with-build --rust"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

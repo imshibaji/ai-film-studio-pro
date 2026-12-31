@@ -367,13 +367,64 @@ export interface LlmRequestOptions {
  * Resiliently extracts and parses a JSON object from LLM text output.
  * Handles <think>...</think> reasoning blocks, markdown code fences, and trailing commas.
  */
+function escapeControlCharsInStrings(raw: string): string {
+  let out = "";
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (escape) {
+      // Fix invalid JSON backslash escapes (keep only valid escapes)
+      if (!'"\\/bfnrtu'.includes(ch)) {
+        out += "\\" + ch;
+      } else {
+        out += ch;
+      }
+      escape = false;
+      continue;
+    }
+    if (ch === "\\") {
+      if (inString) {
+        out += ch;
+        escape = true;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      out += ch;
+      continue;
+    }
+    if (inString) {
+      if (ch === "\n") {
+        out += "\\n";
+        continue;
+      }
+      if (ch === "\r") {
+        out += "\\r";
+        continue;
+      }
+      if (ch === "\t") {
+        out += "\\t";
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function sanitizeJsonCandidate(raw: string): string {
-  return raw
+  const normalized = raw
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ");
+  const escaped = escapeControlCharsInStrings(normalized);
+  return escaped
     .replace(/}\s*{/g, "},{")
     .replace(/,\s*([}\]])/g, "$1")
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ");
+    .replace(/,\s*$/g, "")
+    .replace(/,\s*"[^"]*"\s*:\s*$/g, "");
 }
 
 function autoCloseBrackets(raw: string): string {
@@ -486,7 +537,13 @@ export function extractJsonObject<T = unknown>(rawText: string): T {
       return JSON.parse(repaired) as T;
     } catch {
       const closed = autoCloseBrackets(repaired);
-      return JSON.parse(closed) as T;
+      try {
+        return JSON.parse(closed) as T;
+      } catch {
+        // Fallback: retry from raw unclosed slice in case trailing junk broke brace matching
+        const tailClosed = autoCloseBrackets(sanitizeJsonCandidate(cleaned.slice(firstBrace)));
+        return JSON.parse(tailClosed) as T;
+      }
     }
   }
 }

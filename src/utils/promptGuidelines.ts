@@ -47,6 +47,18 @@ export const DEFAULT_IMAGE_NEGATIVE_PROMPT =
 export const DEFAULT_VIDEO_NEGATIVE_PROMPT =
   "flicker, morphing face, jittery camera, warping limbs, sudden jump cut, distorted background, watermark, text, low frame rate, unnatural motion blur";
 
+export const DEFAULT_AUDIO_NEGATIVE_PROMPT =
+  "hiss, static noise, clipping, distortion, robotic artifacts, unwanted echo, metallic reverb, abrupt cutoff, mumbling, background hum";
+
+export const DEFAULT_IMAGE_POSITIVE_CUES =
+  "sharp focus, natural skin texture, accurate anatomy, consistent face identity, balanced cinematic lighting, crisp details, rich color depth";
+
+export const DEFAULT_VIDEO_POSITIVE_CUES =
+  "smooth natural motion, steady 24fps, consistent character face & wardrobe, stable background plate, realistic physics, cohesive lighting";
+
+export const DEFAULT_AUDIO_POSITIVE_CUES =
+  "crystal clear studio quality, warm natural voice, clean dynamic range, balanced EQ, expressive delivery, seamless ambience";
+
 export const DEFAULT_IMAGE_CONFIG: ImageGenConfig = {
   size: "1024x576",
   steps: 24,
@@ -89,14 +101,8 @@ export function containsNonLatinScript(text: string): boolean {
   return /[ঀ-৿ऀ-ॿ؀-ۿ一-鿿぀-ヿ가-힯]/.test(text);
 }
 
-export const TRANSLATE_TO_ENGLISH_SYSTEM_PROMPT = [
-  "You are a bilingual Film Prompt Translator & AI Image/Video Prompt Engineer (Bengali/Hindi/Multilingual -> English).",
-  "STRICT OUTPUT RULES:",
-  "- Translate and adapt the user's input into ONE crisp, render-ready English visual prompt paragraph (40 to 85 words).",
-  "- Keep all cultural details, clothing, architecture, lighting, emotions, and actions faithful to the original meaning.",
-  "- Do NOT include ANY Bengali/Hindi/non-Latin characters in the output.",
-  "- Do NOT add intro text, labels, explanations, quotes, or markdown headings.",
-].join("\n");
+export const TRANSLATE_TO_ENGLISH_SYSTEM_PROMPT =
+  "You are a strict literal translator for AI image generation prompts. Translate EVERY non-English word or phrase (Bengali, Hindi, Spanish, Arabic, Japanese, Tamil, French, or any language other than English) inside the source prompt DIRECTLY and LITERALLY AS-IS into 100% pure English. ZERO imagination, ZERO invented extra objects, colors, lighting, poses, or background details, and ZERO creative embellishment or changes. Keep every already-English word, character name, prop, keyword, style tag, and structure intact. Return ONLY the translated English prompt string (no quotes, no explanations, no markdown).";
 
 /**
  * Strips common small-LLM preamble/markdown wrappers ("Here is your prompt:", code fences, quotes).

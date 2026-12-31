@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { usePersistedState } from "../hooks/usePersistedState";
 import {
   CheckCircle2,
   KeyRound,
@@ -57,7 +58,7 @@ export const ApiHubView: React.FC<ApiHubViewProps> = ({
   const bn = language === "bn";
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [savedBanner, setSavedBanner] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState<"all" | "custom" | ApiCategory>("all");
+  const [categoryFilter, setCategoryFilter] = usePersistedState<"all" | "custom" | ApiCategory>("afas_api_cat_filter_v1", "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [showAllPresets, setShowAllPresets] = useState(false);

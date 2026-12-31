@@ -1,0 +1,443 @@
+/* Storyboard & Markdown Live HTML Preview — crisp WCAG contrast in BOTH Day & Night Mode */
+.storyboard-html-preview {
+  color: #e2e8f0;
+}
+.storyboard-html-preview p,
+.storyboard-html-preview ul,
+.storyboard-html-preview ol,
+.storyboard-html-preview li,
+.storyboard-html-preview td {
+  color: #e2e8f0;
+}
+.storyboard-html-preview h1,
+.storyboard-html-preview h2 {
+  color: #5eead4;
+}
+.storyboard-html-preview h3,
+.storyboard-html-preview h4,
+.storyboard-html-preview strong {
+  color: #f8fafc;
+}
+.storyboard-html-preview a {
+  color: #2dd4bf;
+  text-decoration: underline;
+}
+
+html.light .storyboard-html-preview,
+html.light .vscode-workbench .storyboard-html-preview {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+html.light .storyboard-html-preview p,
+html.light .storyboard-html-preview ul,
+html.light .storyboard-html-preview ol,
+html.light .storyboard-html-preview li,
+html.light .storyboard-html-preview em,
+html.light .storyboard-html-preview span {
+  color: #1e293b !important;
+}
+html.light .storyboard-html-preview h1,
+html.light .storyboard-html-preview h2,
+html.light .storyboard-html-preview h4,
+html.light .storyboard-html-preview strong {
+  color: #0f172a !important;
+}
+html.light .storyboard-html-preview h3 {
+  color: #0f766e !important;
+}
+html.light .storyboard-html-preview a {
+  color: #0f766e !important;
+  text-decoration: underline !important;
+}
+html.light .storyboard-html-preview hr {
+  border-top-color: #cbd5e1 !important;
+}
+html.light .storyboard-html-preview blockquote {
+  background-color: #ccfbf1 !important;
+  border-left-color: #0d9488 !important;
+  color: #134e4a !important;
+}
+html.light .storyboard-html-preview blockquote p,
+html.light .storyboard-html-preview blockquote span,
+html.light .storyboard-html-preview blockquote li {
+  color: #134e4a !important;
+}
+html.light .storyboard-html-preview code {
+  background-color: #e2e8f0 !important;
+  color: #0f766e !important;
+}
+html.light .storyboard-html-preview pre {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+html.light .storyboard-html-preview pre code {
+  background-color: transparent !important;
+  color: #0f172a !important;
+}
+html.light .storyboard-html-preview table {
+  border-color: #cbd5e1 !important;
+}
+html.light .storyboard-html-preview table thead,
+html.light .storyboard-html-preview th {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+html.light .storyboard-html-preview td {
+  color: #1e293b !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Protect intentional dark preview canvases in Day Mode */
+html.light .keep-dark-surface,
+html.light .keep-dark-surface .text-white,
+html.light .keep-dark-surface .text-slate-100,
+html.light .keep-dark-surface .text-slate-200 {
+  color: #f8fafc !important;
+}
+
+/* Story Studio -> Master Storyboard live active shot highlight */
+.storyboard-active-shot {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border-left: 4px solid #2dd4bf;
+  background: rgba(45, 212, 191, 0.14);
+  box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.45);
+  scroll-margin-top: 24px;
+}
+html.light .storyboard-active-shot {
+  border-left: 4px solid #0d9488;
+  background: rgba(13, 148, 136, 0.12);
+  box-shadow: 0 0 0 1px rgba(13, 148, 136, 0.4);
+}
+
+/* High-contrast text highlighter (::selection & <mark>) for Night and Day modes */
+::selection {
+  background-color: rgba(45, 212, 191, 0.35);
+  color: #f8fafc;
+}
+html.light ::selection,
+html.light *::selection {
+  background-color: #99f6e4 !important;
+  color: #0f172a !important;
+}
+html.light ::-moz-selection,
+html.light *::-moz-selection {
+  background-color: #99f6e4 !important;
+  color: #0f172a !important;
+}
+html.light mark {
+  background-color: #fde68a;
+  color: #0f172a;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+/* =====================================================================
+ * v1.0.153 — Complete Day Mode Color Code & Contrast Fixes
+ * Fixes purple, fuchsia, pink, indigo, sky, cyan, rose, amber, emerald
+ * and teal badges, labels, buttons & nested bars in html.light mode.
+ * ===================================================================== */
+
+/* High-contrast accent text across ALL hue families */
+html.light .text-purple-100,
+html.light .text-purple-200 { color: #581c87 !important; }
+html.light .text-purple-300 { color: #6b21a8 !important; }
+html.light .text-purple-400 { color: #7e22ce !important; }
+
+html.light .text-fuchsia-100,
+html.light .text-fuchsia-200 { color: #701a75 !important; }
+html.light .text-fuchsia-300,
+html.light .text-fuchsia-300\/90 { color: #86198f !important; }
+html.light .text-fuchsia-400 { color: #a21caf !important; }
+
+html.light .text-pink-200,
+html.light .text-pink-300 { color: #9d174d !important; }
+html.light .text-pink-400 { color: #be185d !important; }
+
+html.light .text-indigo-100 { color: #312e81 !important; }
+html.light .text-emerald-200\/90 { color: #065f46 !important; }
+html.light .text-emerald-400 { color: #059669 !important; }
+html.light .text-teal-400 { color: #0d9488 !important; }
+html.light .text-amber-400 { color: #b45309 !important; }
+html.light .text-cyan-400 { color: #0e7490 !important; }
+html.light .text-rose-400 { color: #be123c !important; }
+
+/* Tinted badge, button & bar backgrounds in Day Mode */
+html.light .bg-purple-500\/10,
+html.light .bg-purple-500\/15,
+html.light .bg-purple-500\/20,
+html.light .bg-purple-500\/25 {
+  background-color: #f3e8ff !important;
+  border-color: #c084fc !important;
+}
+html.light .hover\:bg-purple-500\/25:hover {
+  background-color: #e9d5ff !important;
+}
+
+html.light .bg-fuchsia-500\/10,
+html.light .bg-fuchsia-500\/15,
+html.light .bg-fuchsia-500\/20,
+html.light .bg-fuchsia-500\/25 {
+  background-color: #fae8ff !important;
+  border-color: #e879f9 !important;
+}
+html.light .bg-fuchsia-950\/20,
+html.light .bg-fuchsia-950\/30,
+html.light .bg-fuchsia-950\/40 {
+  background-color: #fdf4ff !important;
+  border-color: #e879f9 !important;
+}
+
+html.light .bg-pink-500\/15,
+html.light .bg-pink-500\/20 {
+  background-color: #fce7f3 !important;
+  border-color: #f472b6 !important;
+}
+
+html.light .bg-indigo-500\/5,
+html.light .bg-indigo-500\/10,
+html.light .bg-indigo-500\/20,
+html.light .bg-indigo-500\/30 {
+  background-color: #e0e7ff !important;
+  border-color: #818cf8 !important;
+}
+
+html.light .bg-sky-500\/10,
+html.light .bg-sky-500\/15,
+html.light .bg-sky-500\/20 {
+  background-color: #e0f2fe !important;
+  border-color: #38bdf8 !important;
+}
+
+html.light .bg-cyan-500\/5,
+html.light .bg-cyan-500\/10,
+html.light .bg-cyan-500\/15,
+html.light .bg-cyan-500\/20,
+html.light .bg-cyan-500\/25 {
+  background-color: #cffafe !important;
+  border-color: #22d3ee !important;
+}
+
+html.light .bg-rose-500\/10,
+html.light .bg-rose-500\/15,
+html.light .bg-rose-500\/20 {
+  background-color: #ffe4e6 !important;
+  border-color: #fb7185 !important;
+}
+
+html.light .bg-emerald-950\/60,
+html.light .bg-emerald-950\/40,
+html.light .bg-emerald-950\/30 {
+  background-color: #ecfdf5 !important;
+  border-color: #34d399 !important;
+}
+html.light .bg-emerald-500\/25,
+html.light .bg-emerald-500\/30 {
+  background-color: #a7f3d0 !important;
+}
+
+html.light .bg-teal-500\/5 {
+  background-color: #f0fdfa !important;
+}
+html.light .bg-teal-500\/25,
+html.light .bg-teal-500\/30 {
+  background-color: #99f6e4 !important;
+}
+
+html.light .bg-amber-500\/5 {
+  background-color: #fffbeb !important;
+}
+html.light .bg-amber-500\/25,
+html.light .bg-amber-500\/30 {
+  background-color: #fde68a !important;
+}
+
+/* Borders across hue families in Day Mode */
+html.light .border-purple-500\/35,
+html.light .border-purple-500\/40 { border-color: #c084fc !important; }
+html.light .border-fuchsia-500\/25,
+html.light .border-fuchsia-500\/30,
+html.light .border-fuchsia-500\/40 { border-color: #e879f9 !important; }
+html.light .border-emerald-500\/40 { border-color: #34d399 !important; }
+html.light .border-teal-500\/40 { border-color: #2dd4bf !important; }
+html.light .border-amber-500\/40 { border-color: #f59e0b !important; }
+
+/* Solid /85 action buttons keep crisp white text in Day Mode */
+html.light .bg-amber-600\/85,
+html.light .bg-cyan-600\/85,
+html.light .bg-emerald-600\/85,
+html.light .bg-indigo-600\/85,
+html.light .bg-pink-600\/85,
+html.light .bg-teal-600\/85 {
+  color: #ffffff !important;
+}
+html.light .hover\:text-rose-300:hover { color: #be123c !important; }
+html.light .hover\:text-purple-200:hover,
+html.light .hover\:text-purple-300:hover { color: #581c87 !important; }
+html.light .hover\:text-fuchsia-200:hover,
+html.light .hover\:text-fuchsia-300:hover { color: #701a75 !important; }
+html.light .hover\:text-amber-200:hover,
+html.light .hover\:text-amber-300:hover { color: #92400e !important; }
+html.light .hover\:text-emerald-200:hover,
+html.light .hover\:text-emerald-300:hover { color: #065f46 !important; }
+
+/* Story Studio AI Quick Action & Look Override selects read sharply in Day Mode */
+html.light select.text-purple-200 {
+  background-color: #f3e8ff !important;
+  color: #581c87 !important;
+  -webkit-text-fill-color: #581c87 !important;
+  border-color: #c084fc !important;
+}
+html.light select.text-teal-200 {
+  background-color: #f0fdfa !important;
+  color: #115e59 !important;
+  -webkit-text-fill-color: #115e59 !important;
+  border-color: #5eead4 !important;
+}
+html.light select.text-emerald-200 {
+  background-color: #ecfdf5 !important;
+  color: #065f46 !important;
+  -webkit-text-fill-color: #065f46 !important;
+  border-color: #6ee7b7 !important;
+}
+html.light select.text-amber-200 {
+  background-color: #fffbeb !important;
+  color: #78350f !important;
+  -webkit-text-fill-color: #78350f !important;
+  border-color: #fcd34d !important;
+}
+html.light input.text-fuchsia-100 {
+  background-color: #fdf4ff !important;
+  color: #4a044e !important;
+  -webkit-text-fill-color: #4a044e !important;
+  border-color: #e879f9 !important;
+}
+
+/* =====================================================================
+ * v1.0.164 — Book Publishers Preview Sheet (Night on screen, Day on Print)
+ * ===================================================================== */
+.book-preview-sheet {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+.book-preview-sheet .book-sheet-meta {
+  border-color: #334155;
+  color: #94a3b8;
+}
+.book-preview-sheet .book-sheet-placeholder {
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  color: #94a3b8;
+}
+.book-preview-sheet .book-sheet-title {
+  color: #f8fafc;
+}
+.book-preview-sheet .book-sheet-body {
+  color: #e2e8f0;
+}
+.book-preview-sheet .book-sheet-footer {
+  border-color: #334155;
+}
+.book-preview-sheet .book-sheet-btn {
+  background-color: #1e293b;
+  border-color: #475569;
+  color: #e2e8f0;
+}
+.book-preview-sheet .book-sheet-btn:hover:not(:disabled) {
+  background-color: #334155;
+  color: #f8fafc;
+}
+
+/* Day Mode (html.light) warm book paper */
+html.light .book-preview-sheet {
+  background-color: #faf4e8 !important;
+  border-color: rgba(120, 53, 15, 0.25) !important;
+  color: #1c1917 !important;
+}
+html.light .book-preview-sheet .book-sheet-meta {
+  border-color: rgba(120, 53, 15, 0.2) !important;
+  color: rgba(120, 53, 15, 0.72) !important;
+}
+html.light .book-preview-sheet .book-sheet-placeholder {
+  background: linear-gradient(135deg, #fef3c7, #e7e5e4) !important;
+  color: #78716c !important;
+}
+html.light .book-preview-sheet .book-sheet-title {
+  color: #1c1917 !important;
+}
+html.light .book-preview-sheet .book-sheet-body {
+  color: #292524 !important;
+}
+html.light .book-preview-sheet .book-sheet-footer {
+  border-color: rgba(120, 53, 15, 0.2) !important;
+}
+html.light .book-preview-sheet .book-sheet-btn {
+  background-color: rgba(255, 255, 255, 0.65) !important;
+  border-color: rgba(120, 53, 15, 0.25) !important;
+  color: #292524 !important;
+}
+
+/* ALWAYS print PDF in clean Day/Light mode */
+@media print {
+  .book-preview-sheet,
+  html.light .book-preview-sheet {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+  .book-preview-sheet .book-sheet-title,
+  .book-preview-sheet .book-sheet-body,
+  .book-preview-sheet .book-sheet-meta {
+    color: #0f172a !important;
+    border-color: #e2e8f0 !important;
+  }
+}
+
+
+
+/* Virtualize off-screen blocks inside Master Storyboard Preview for fast WKWebView scrolling */
+.storyboard-html-preview > div,
+.storyboard-html-preview > table,
+.storyboard-html-preview > pre,
+.storyboard-html-preview > ul,
+.storyboard-html-preview > ol,
+.storyboard-html-preview > blockquote,
+.storyboard-html-preview > h2,
+.storyboard-html-preview > h3 {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+/* VS Code Activity Bar icons — crisp contrast & hover in BOTH Night and Day modes */
+.vscode-activity-bar,
+html.light .vscode-activity-bar {
+  background-color: #181818 !important;
+  border-color: #2b2b2b !important;
+}
+.vscode-activity-bar .vscode-ab-btn,
+html.light .vscode-activity-bar .vscode-ab-btn {
+  background-color: transparent !important;
+  color: #cbd5e1 !important;
+}
+.vscode-activity-bar .vscode-ab-btn svg,
+html.light .vscode-activity-bar .vscode-ab-btn svg {
+  color: inherit !important;
+  stroke: currentColor !important;
+}
+.vscode-activity-bar .vscode-ab-btn.is-active,
+html.light .vscode-activity-bar .vscode-ab-btn.is-active {
+  color: #2dd4bf !important;
+}
+.vscode-activity-bar .vscode-ab-btn:hover,
+html.light .vscode-activity-bar .vscode-ab-btn:hover {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+.vscode-activity-bar .vscode-ab-btn.is-active:hover,
+html.light .vscode-activity-bar .vscode-ab-btn.is-active:hover {
+  color: #5eead4 !important;
+}
