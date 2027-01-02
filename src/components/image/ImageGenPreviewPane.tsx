@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronUp, Copy, Image as ImageIcon, Maximize2 } fr
 import { cleanShotTitle } from "./imageGenHelpers";
 import { ImageLightboxModal, LightboxImageItem } from "./ImageLightboxModal";
 import { usePersistedState } from "../../hooks/usePersistedState";
+import { ActiveProviderStrip } from "../common/ActiveProviderStrip";
 
 export const ImageGenPreviewPane: React.FC<any> = ({
   assetCategory,
@@ -22,6 +23,8 @@ export const ImageGenPreviewPane: React.FC<any> = ({
 }) => {
   const [showAssembled, setShowAssembled] = usePersistedState<boolean>("afas_img_show_assembled_v1", true);
   const [lightboxItem, setLightboxItem] = useState<LightboxImageItem | null>(null);
+  const [previewFailed, setPreviewFailed] = useState<boolean>(false);
+  React.useEffect(() => { setPreviewFailed(false); }, [previewImageUrl]);
 
   const activeTitle =
     assetCategory === "character_sheet"
@@ -70,13 +73,16 @@ export const ImageGenPreviewPane: React.FC<any> = ({
           )}
         </div>
 
+        <ActiveProviderStrip bn={bn} provider={activeProvider} />
+
         {/* Main Studio Canvas */}
         <div className="group relative flex min-h-[340px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 p-3">
-          {previewImageUrl ? (
+          {previewImageUrl && !previewFailed ? (
             <>
               <img
                 src={previewImageUrl}
                 alt="Generated output"
+                onError={() => setPreviewFailed(true)}
                 onClick={openPreviewLightbox}
                 className="max-h-[460px] w-full cursor-zoom-in rounded-xl object-contain transition group-hover:opacity-95"
               />

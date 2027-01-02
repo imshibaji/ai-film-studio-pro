@@ -471,7 +471,7 @@ export const DEFAULT_API_PROVIDERS: ApiProviderConfig[] = [
     enabled: false,
     endpoint: "https://api.klingai.com/v1/videos",
     model: "kling-v2-master",
-    usedInTabs: ["Editor", "Ads", "Cartoon"],
+    usedInTabs: ["Audio", "Editor", "Ads", "Cartoon"],
     apiKey: "",
     costPerUnitUsd: 0.45,
     cloudEquivalentCostPerUnitUsd: 0.45,

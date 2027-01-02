@@ -166,16 +166,45 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
+      - name: Validate macOS signing certificate (unsigned fallback if invalid)
+        if: matrix.platform == 'macos-latest'
+        env:
+          RAW_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          RAW_APPLE_CERT_PWD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          RAW_APPLE_SIGN_ID: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          RAW_APPLE_ID: ${{ secrets.APPLE_ID }}
+          RAW_APPLE_PWD: ${{ secrets.APPLE_PASSWORD }}
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$RAW_APPLE_CERT" ]; then
+            echo "::notice::APPLE_CERTIFICATE secret not set — building unsigned/ad-hoc macOS bundle."
+            exit 0
+          fi
+          CLEAN_CERT="$(printf '%s' "$RAW_APPLE_CERT" | tr -d '\r\n ')"
+          if ! printf '%s' "$CLEAN_CERT" | base64 --decode > /tmp/ci_signing_cert.p12 2>/dev/null; then
+            echo "::warning::APPLE_CERTIFICATE could not be base64-decoded — falling back to unsigned/ad-hoc macOS build."
+            rm -f /tmp/ci_signing_cert.p12
+            exit 0
+          fi
+          if openssl pkcs12 -info -noout -in /tmp/ci_signing_cert.p12 -passin env:RAW_APPLE_CERT_PWD >/dev/null 2>&1 ||              openssl pkcs12 -legacy -info -noout -in /tmp/ci_signing_cert.p12 -passin env:RAW_APPLE_CERT_PWD >/dev/null 2>&1; then
+            echo "Valid PKCS#12 signing certificate detected."
+            {
+              echo "APPLE_CERTIFICATE=$CLEAN_CERT"
+              echo "APPLE_CERTIFICATE_PASSWORD=$RAW_APPLE_CERT_PWD"
+              echo "APPLE_SIGNING_IDENTITY=$RAW_APPLE_SIGN_ID"
+              echo "APPLE_ID=$RAW_APPLE_ID"
+              echo "APPLE_PASSWORD=$RAW_APPLE_PWD"
+              echo "APPLE_TEAM_ID=$RAW_APPLE_TEAM_ID"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::APPLE_CERTIFICATE is not a valid PKCS#12 (.p12) bundle or password mismatch — falling back to unsigned/ad-hoc macOS build."
+          fi
+          rm -f /tmp/ci_signing_cert.p12
+
       - name: Build Tauri v2 Desktop App
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npx tauri build ${{ matrix.args }}
 
       - name: Collect built installers (macOS / Linux)

@@ -349,7 +349,7 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               language={language}
               currency={currency}
               theme={theme}
-              appVersion="1.2.123"
+              appVersion="1.2.130"
               activeProjectName={activeProjectName}
               activeProjectPath={activeProjectPath}
               autoSaveEnabled={autoSaveEnabled}

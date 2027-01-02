@@ -1,6 +1,6 @@
 import { AUDIO_STYLES_BY_KIND, pad2 } from "./audio/audioStudioTypes";
 import React, { useEffect, useMemo, useState } from "react";
-import { usePersistedState } from "../hooks/usePersistedState";
+import { usePersistedState } from "../hooks/usePersistedState"; import { LiveAudioGenerateBar } from "./audio/LiveAudioGenerateBar";
 import { expandInlineKeywordTokens } from "../utils/storyboard";
 import {
   Mic,
@@ -776,6 +776,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
             </label>
           </div>
 
+          <LiveAudioGenerateBar bn={bn} provider={activeProvider} modelId={effectiveModelId} prompt={`${assembledPrompt}${audioPositiveCues.trim() ? `, ${audioPositiveCues.trim()}` : ""}`} rawText={scriptText} activeKind={activeKind} activeProjectPath={activeProjectPath} onLogSpend={onLogSpend} />
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
             <div className="mb-1 flex items-center justify-between text-[10.5px]">
               <span className="font-bold uppercase tracking-wider text-teal-300">

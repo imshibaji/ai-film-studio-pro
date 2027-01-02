@@ -5,7 +5,7 @@ import { AdAsset, ApiProviderConfig, AspectRatio, AudienceProfile, Currency, Ima
 import { formatMoney } from "../utils/currency";
 import { buildAuthHeaders, fetchAvailableModels, generateWithLlm, LlmModelOption } from "../utils/llm";
 import { generateWithDrawThings, interruptDrawThings, isDrawThingsProvider } from "../utils/drawThingsApi";
-import { loadImageDefaults } from "../utils/imageDefaults"; import { saveDataUrlToProjectDisk, resolveMediaDisplayUrl } from "../utils/mediaStore";
+import { loadImageDefaults } from "../utils/imageDefaults"; import { persistImageToProjectDisk, resolveMediaDisplayUrl } from "../utils/mediaStore";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import {
   buildImageDesignSystemPrompt,
@@ -530,6 +530,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     }
   };
 
+  const assetsRef = useRef<AdAsset[]>(assets); assetsRef.current = assets;
   const saveAssetRecord = (imageUrl?: string) => {
     const sub = imageSubFolderFor(assetCategory);
     const sceneNum = activeShot?.shotNumber || (selectedSceneNum === "all" ? 0 : selectedSceneNum);
@@ -595,11 +596,10 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
       modelId: selectedModelId || activeProvider?.model,
     };
 
-    onChangeAssets([newAsset, ...assets]);
+    const nextAssets = [newAsset, ...assetsRef.current]; assetsRef.current = nextAssets; onChangeAssets(nextAssets);
     if (isTauriRuntime() && activeProjectPath) {
-      const target = `${activeProjectPath.replace(/\/+$/, "")}/${folderPath}${savedFileName}`;
-      writeTextFile(target, assembledPrompt).catch(() => {});
-      if (imageUrl && imageUrl.startsWith("data:")) { saveDataUrlToProjectDisk(activeProjectPath, folderPath, savedFileName, imageUrl, ".png").then((saved) => { if (saved) onChangeAssets([{ ...newAsset, imageFilePath: saved.filePath, mediaRelativePath: saved.relativePath, imageUrl: resolveMediaDisplayUrl(saved.filePath, imageUrl) }, ...assets]); }).catch(() => {}); }
+      writeTextFile(`${activeProjectPath.replace(/\/+$/, "")}/${folderPath}${savedFileName}`, assembledPrompt).catch(() => {});
+      if (imageUrl) { persistImageToProjectDisk(activeProjectPath, folderPath, savedFileName, imageUrl, ".png").then((saved) => { if (!saved) return; const patched = assetsRef.current.map((a) => (a.id === newAsset.id ? { ...a, imageFilePath: saved.filePath, mediaRelativePath: saved.relativePath, imageUrl: resolveMediaDisplayUrl(saved.filePath, saved.dataUrl) } : a)); assetsRef.current = patched; onChangeAssets(patched); }).catch(() => {}); }
     }
     return newAsset;
   };

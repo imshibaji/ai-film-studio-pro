@@ -1434,7 +1434,7 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
   - Fixed Scene Group collapse so the **`Details & Look`** panel (`Scene Details`, `Attach Env/Props`, `Keywords`, `Scene Look`) now cleanly hides inside the group whenever `!isCollapsed` is false.
   - Replaced pink/fuchsia styling (`bg-fuchsia-950/20`, `border-fuchsia-500/*`, `text-fuchsia-*`) on the Scene Details & Look panel and badges with a clean, calm **teal/slate** palette that reads crisply in both Day and Night modes.
 
-### v1.2.123
+### v1.2.127
 - **Book Publishers Chapter Delete + Restore-Safe Workflow (`StoryBookMode.tsx`, `BookPublishers.tsx`, `createBookActionHandlers.ts`)**:
   - Removed the problematic chapter-level **`Translate & save all shots in this chapter`** (`🌐`) button.
   - Replaced it with a **`Delete Chapter`** (`Trash2`) button backed by WKWebView-safe `confirmOverwrite()` confirmation, reminding users they can restore deleted shots anytime via **`Sync All Shots from Story`**.
@@ -1467,3 +1467,28 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
 
 ### v1.2.123
 - **TypeScript Fix (`usePersistedState.ts`)**: Restored lazy initializer support (`initialValue: T | (() => T)`) in `src/hooks/usePersistedState.ts`, resolving the 2 `TS2345` errors in `VideoStudioView.tsx` (lines 82 & 94).
+
+### v1.2.124
+- **Clear Applied / Not Applied Toggle (`ImageDefaultsSettingsCard.tsx`)**: Replaced the ambiguous checkbox and disappearing `Saved` flash pill with a crisp custom checkmark toggle card (`ON` / `OFF`) and a persistent **`Applied (ON)` / `Not Applied (OFF)`** status badge synced to active DaisyUI v5 theme tokens (`.theme-*`). Checking enables global defaults in Image Studio; unchecking disables them immediately.
+
+### v1.2.125
+- **Live Suno AI & ElevenLabs Audio Generation (`src/utils/audioApi.ts`, `LiveAudioGenerateBar.tsx`)**: Added dedicated live generation adapters for **Suno AI gateway** (`suno_audio`: async `POST /generate` + `record-info` polling + instrumental toggle + track title) and **ElevenLabs** (`elevenlabs`: synchronous MP3 TTS synthesis with custom Voice ID), complete with inline `<audio>` preview, MP3 download, spend logging, and automatic save into `04_audio/{voiceover|music|sfx}/live_renders/` in Tauri desktop mode.
+
+### v1.2.126
+- **GitHub Actions macOS Signing Fallback (`.github/workflows/release.yml`)**: Added a `Validate macOS signing certificate` step before `tauri build` that strips whitespace, base64-decodes, and verifies `APPLE_CERTIFICATE` as a valid PKCS#12 (`.p12`) bundle with `openssl pkcs12` (including `-legacy` fallback). If missing, corrupt, or password-mismatched, CI logs a warning and builds an unsigned/ad-hoc `.app` & `.dmg` cleanly instead of failing.
+
+### v1.2.127
+- **Unified Provider Adapter & Capabilities Registry (`src/utils/providerAdapterRegistry.ts`)**: Single source of truth for Image, Audio, and Video providers describing execution mode (`sync`, `async_poll`, `socket_http`), feature capabilities (`LoRA`, `Negative`, `Ref Image`, `Live Preview`, `Voice ID`, `Instrumental`), and 1-click `testProviderConnection()` probing.
+- **All Audio Providers Unified (`src/utils/audioApi.ts`, `LiveAudioGenerateBar.tsx`)**: Expanded `generateLiveAudio()` to cover all 8 local & cloud audio providers (`suno_audio`, `elevenlabs`, `cartesia_sonic`, `voicebox_local`, `localai_audio`, `xtts_v2`, `mlx_audio_mac`, `musicgen`, plus OpenAI-compatible audio endpoints) with dynamic provider-specific controls, capability badges, inline `<audio>` preview, download, and Tauri disk auto-save.
+- **Draw Things WebSocket + HTTP Fallback (`src/utils/drawThingsSocket.ts`, `ActiveProviderStrip.tsx`)**: Added `subscribeDrawThingsProgress()` (tries `ws://` live stream first, falls back gracefully to `/sdapi/v1/progress` polling) and `syncDrawThingsModels()`, surfaced right above the Image Studio canvas via `ActiveProviderStrip` with 1-click `Sync Models` and `Test` buttons.
+
+### v1.2.128
+- **Saved Designer Frame Exact Rendering (`src/components/image/SavedFrameThumb.tsx`)**: Replaced bare `<img>` tags in `ImageGenLibrarySection.tsx` with `SavedFrameThumb`. Each saved frame strictly renders ONLY its own saved image, falls back to reading the exact local file (`readMediaAsDataUrl`) when `asset://` fails or `imageUrl` is empty, and shows a clean blank placeholder frame (`No saved image`) if missing — never pulling unrelated images from disk.
+- **Local Image Persistence & Race Fix (`src/utils/mediaStore.ts`, `src/components/ImageGenStudio.tsx`)**: Added `persistImageToProjectDisk` (persists both `data:` base64 and remote `http(s)://` images locally to `03_images/...`) and replaced the stale `assets` closure in `saveAssetRecord` with `assetsRef`, patching only the matching `newAsset.id` after disk write completes.
+- **Preview Pane Safety (`src/components/image/ImageGenPreviewPane.tsx`)**: Added `onError` fallback so broken preview URLs cleanly show the placeholder instead of a broken image icon.
+
+### v1.2.129
+- **TypeScript Build Fixes**: Fixed `TS2322` (`activeProjectPath?: string | null` in `LiveAudioGenerateBar.tsx`) and `TS2367` (`category === "sfx"` type narrowing in `audioApi.ts` and `providerAdapterRegistry.ts`).
+
+### v1.2.130
+- **Image Preview Zoom, Pan & Freeform Crop (`src/components/image/ImageLightboxModal.tsx`, `src/components/image/cropImageHelper.ts`)**: Upgraded Image Studio preview modal with `-`/`+` & slider zoom (**25%–1000%**), scroll-wheel zoom, **Hand/Pan** drag movement (`grab`/`grabbing`), and interactive **Freeform Crop** selection with live pixel readout (`W × H px`) and full-resolution PNG download (`Save Crop`). Keyboard shortcuts: `+`/`-`, `0` (Fit), `H` (Hand), `C` (Crop), `Esc` (Close).

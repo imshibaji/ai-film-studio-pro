@@ -25,7 +25,6 @@ const SIZE_OPTIONS = [
 export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
   const bn = language === "bn";
   const [cfg, setCfg] = useState<ImageGenDefaults>(() => loadImageDefaults());
-  const [savedFlag, setSavedFlag] = useState(false);
 
   const update = (patch: Partial<ImageGenDefaults>) => {
     setCfg((prev) => {
@@ -33,31 +32,29 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
       saveImageDefaults(next);
       return next;
     });
-    setSavedFlag(true);
-    window.setTimeout(() => setSavedFlag(false), 1200);
   };
 
   const handleReset = () => {
     const fresh = resetImageDefaults();
     setCfg(fresh);
-    setSavedFlag(true);
-    window.setTimeout(() => setSavedFlag(false), 1200);
   };
 
+  const isApplied = Boolean(cfg.autoApplyToStudio);
+
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+    <div className="theme-surface space-y-4 rounded-2xl border p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-500/15 text-teal-300 border border-teal-500/30">
+          <div className="theme-accent-badge flex h-9 w-9 items-center justify-center rounded-xl">
             <ImageIcon className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-white">
+            <h3 className="theme-text text-sm font-semibold">
               {bn
                 ? "ইমেজ জেনারেশন ডিফল্ট ও নেগেটিভ প্রম্পট"
                 : "Image Generation Defaults & Negative Prompt"}
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="theme-text-subtle text-xs">
               {bn
                 ? "ভুল অ্যানাটমি, ব্লার ও ওয়াটারমার্ক কমাতে গ্লোবাল ডিফল্ট — স্টুডিও থেকে যেকোনো সময় ওভাররাইট করা যাবে।"
                 : "Global defaults to reduce artifacts & bad anatomy — can be overridden per image in the studio."}
@@ -65,16 +62,30 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {savedFlag && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] text-emerald-300">
-              <Check className="h-3 w-3" />
-              {bn ? "সেভড" : "Saved"}
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              isApplied
+                ? "theme-positive-box theme-positive-label"
+                : "theme-surface-inset theme-text-subtle border"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isApplied ? "bg-success" : "bg-current opacity-40"
+              }`}
+            />
+            {isApplied
+              ? bn
+                ? "অ্যাপ্লাইড (চালু)"
+                : "Applied (ON)"
+              : bn
+              ? "অ্যাপ্লাই নেই (বন্ধ)"
+              : "Not Applied (OFF)"}
+          </span>
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-700"
+            className="theme-btn-icon inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs"
           >
             <RotateCcw className="h-3 w-3" />
             {bn ? "রিসেট" : "Reset"}
@@ -82,24 +93,77 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
         </div>
       </div>
 
+      {/* Clear Auto-Apply Checkbox Card */}
+      <label
+        className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition ${
+          isApplied
+            ? "theme-positive-box"
+            : "theme-surface-inset theme-border opacity-90 hover:opacity-100"
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            checked={isApplied}
+            onChange={(e) => update({ autoApplyToStudio: e.target.checked })}
+            className="sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${
+              isApplied
+                ? "border-primary bg-primary text-primary-content"
+                : "theme-surface-alt theme-border"
+            }`}
+          >
+            {isApplied && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+          </span>
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold">
+              {bn
+                ? "ইমেজ স্টুডিওতে এই গ্লোবাল ডিফল্টগুলো অটো-অ্যাপ্লাই করুন"
+                : "Auto-apply these global defaults to Image Studio"}
+            </p>
+            <p className="text-[10.5px] opacity-80">
+              {isApplied
+                ? bn
+                  ? "চেক করা আছে — খালি ঘরগুলোতে এই ডিফল্টগুলো এখন সক্রিয়ভাবে অ্যাপ্লাই হবে (স্টুডিওতে লিখলে ওভাররাইট হবে)।"
+                  : "Checked — these defaults are actively applied when Image Studio fields are blank."
+                : bn
+                ? "চেক তুলে নেওয়া আছে — এই ডিফল্টগুলো এখন অ্যাপ্লাই হবে না; শুধু ইমেজ স্টুডিওর নিজের ভ্যালু ব্যবহার হবে।"
+                : "Unchecked — these defaults will NOT be applied; only Image Studio fields are used."}
+            </p>
+          </div>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+            isApplied
+              ? "bg-primary text-primary-content"
+              : "theme-surface-alt theme-text-subtle border theme-border"
+          }`}
+        >
+          {isApplied ? (bn ? "চালু" : "ON") : bn ? "বন্ধ" : "OFF"}
+        </span>
+      </label>
+
       {/* 1-click presets */}
       <div>
-        <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400 mb-2 flex items-center gap-1.5">
-          <Sparkles className="h-3 w-3 text-teal-400" />
+        <div className="theme-text-subtle mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide">
+          <Sparkles className="theme-accent-text h-3 w-3" />
           {bn ? "১-ক্লিক ডিফল্ট প্রিসেট" : "1-Click Default Presets"}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {IMAGE_DEFAULT_PRESETS.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => update(preset.values)}
-              className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-left hover:border-teal-500/50 hover:bg-teal-500/10 transition-colors"
+              className="theme-surface-inset theme-border rounded-xl border px-3 py-2 text-left transition hover:border-primary"
             >
-              <div className="text-xs font-semibold text-slate-100">
+              <div className="theme-text text-xs font-semibold">
                 {bn ? preset.labelBn : preset.labelEn}
               </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">
+              <div className="theme-text-subtle mt-0.5 text-[10px]">
                 {bn ? preset.descBn : preset.descEn}
               </div>
             </button>
@@ -107,37 +171,24 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
         </div>
       </div>
 
-      {/* Auto-apply toggle */}
-      <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={cfg.autoApplyToStudio}
-          onChange={(e) => update({ autoApplyToStudio: e.target.checked })}
-          className="rounded border-slate-600 bg-slate-900 text-teal-500 focus:ring-teal-500"
-        />
-        {bn
-          ? "ইমেজ স্টুডিওতে খালি ঘর থাকলে এই গ্লোবাল ডিফল্ট অটো-অ্যাপ্লাই করুন (স্টুডিওতে লিখলে ওভাররাইট হবে)"
-          : "Auto-apply these global defaults when Image Studio fields are blank (manual studio edits override them)"}
-      </label>
-
       {/* Default Negative Prompt */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-slate-200">
+          <label className="theme-text text-xs font-medium">
             {bn ? "গ্লোবাল নেগেটিভ প্রম্পট (Default Negative Prompt)" : "Global Default Negative Prompt"}
           </label>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => update({ negativePrompt: CLEAN_DEFAULT_NEGATIVE_PROMPT })}
-              className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-teal-300 hover:bg-slate-700"
+              className="theme-btn-icon rounded-md px-2 py-0.5 text-[10px]"
             >
               {bn ? "ক্লিন অ্যানাটমি স্যাম্পল" : "Clean Anatomy Sample"}
             </button>
             <button
               type="button"
               onClick={() => update({ negativePrompt: "" })}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+              className="theme-btn-icon inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px]"
             >
               <Eraser className="h-2.5 w-2.5" />
               {bn ? "ক্লিয়ার" : "Clear"}
@@ -149,20 +200,20 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
           value={cfg.negativePrompt}
           onChange={(e) => update({ negativePrompt: e.target.value })}
           placeholder="deformed, extra limbs, extra fingers, blurry, watermark..."
-          className="w-full rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-teal-500 focus:outline-none"
+          className="theme-surface-inset theme-text w-full rounded-xl border px-3 py-2 text-xs focus:border-primary focus:outline-none"
         />
       </div>
 
       {/* Default Positive Quality Cues */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-slate-200">
+          <label className="theme-text text-xs font-medium">
             {bn ? "গ্লোবাল পজিটিভ কোয়ালিটি কিউ (Optional Quality Suffix)" : "Global Positive Quality Cues (Optional Suffix)"}
           </label>
           <button
             type="button"
             onClick={() => update({ positiveSuffix: "" })}
-            className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+            className="theme-btn-icon rounded-md px-2 py-0.5 text-[10px]"
           >
             {bn ? "ক্লিয়ার" : "Clear"}
           </button>
@@ -172,20 +223,20 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
           value={cfg.positiveSuffix}
           onChange={(e) => update({ positiveSuffix: e.target.value })}
           placeholder="sharp focus, natural skin texture, detailed lighting..."
-          className="w-full rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-teal-500 focus:outline-none"
+          className="theme-surface-inset theme-text w-full rounded-xl border px-3 py-2 text-xs focus:border-primary focus:outline-none"
         />
       </div>
 
       {/* Numeric defaults */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
+      <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-5">
         <div className="col-span-2 sm:col-span-2">
-          <label className="block text-[11px] text-slate-400 mb-1">
+          <label className="theme-text-subtle mb-1 block text-[11px]">
             {bn ? "ডিফল্ট সাইজ" : "Default Size"}
           </label>
           <select
             value={cfg.size}
             onChange={(e) => update({ size: e.target.value })}
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
+            className="theme-surface-inset theme-text w-full rounded-lg border px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
           >
             {SIZE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -195,22 +246,18 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
           </select>
         </div>
         <div>
-          <label className="block text-[11px] text-slate-400 mb-1">
-            {bn ? "Steps" : "Steps"}
-          </label>
+          <label className="theme-text-subtle mb-1 block text-[11px]">Steps</label>
           <input
             type="number"
             min={1}
             max={100}
             value={cfg.steps}
             onChange={(e) => update({ steps: Math.max(1, Math.min(100, Number(e.target.value) || 20)) })}
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
+            className="theme-surface-inset theme-text w-full rounded-lg border px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-[11px] text-slate-400 mb-1">
-            {bn ? "CFG / Guidance" : "CFG / Guidance"}
-          </label>
+          <label className="theme-text-subtle mb-1 block text-[11px]">CFG / Guidance</label>
           <input
             type="number"
             min={1}
@@ -218,11 +265,11 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
             step={0.1}
             value={cfg.cfgScale}
             onChange={(e) => update({ cfgScale: Math.max(1, Math.min(20, Number(e.target.value) || 6)) })}
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
+            className="theme-surface-inset theme-text w-full rounded-lg border px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-[11px] text-slate-400 mb-1">
+          <label className="theme-text-subtle mb-1 block text-[11px]">
             {bn ? "Seed (খালি=র‍্যান্ডম)" : "Seed (blank=random)"}
           </label>
           <input
@@ -230,7 +277,7 @@ export const ImageDefaultsSettingsCard: React.FC<Props> = ({ language }) => {
             value={cfg.seed}
             onChange={(e) => update({ seed: e.target.value.replace(/[^0-9]/g, "") })}
             placeholder="Random"
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-teal-500 focus:outline-none"
+            className="theme-surface-inset theme-text w-full rounded-lg border px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
           />
         </div>
       </div>

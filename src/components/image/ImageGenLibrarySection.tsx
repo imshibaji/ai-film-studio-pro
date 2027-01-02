@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Trash2, FolderOpen, Lock, Maximize2 } from "lucide-react";
+import { Trash2, FolderOpen, Lock } from "lucide-react";
+import { SavedFrameThumb } from "./SavedFrameThumb";
 import { ImageLightboxModal, LightboxImageItem } from "./ImageLightboxModal";
 import { deleteDiskPath, isTauriRuntime, ProjectTreeNode } from "../../utils/tauri";
 import { WorkspaceDeleteModal } from "../workspace/WorkspaceDeleteModal";
@@ -139,40 +140,30 @@ export const ImageGenLibrarySection: React.FC<any> = ({
                   key={asset.id}
                   className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 p-3"
                 >
-                  {asset.imageUrl && (
-                    <div
-                      className="group relative cursor-zoom-in overflow-hidden rounded-lg border border-slate-800/80"
-                      onClick={() =>
-                        setLightboxItem({
-                          imageUrl: asset.imageUrl,
-                          title: asset.headline || asset.savedFileName || "Generated Image",
-                          positivePrompt: asset.visualPrompt || asset.prompt || "",
-                          negativePrompt: asset.negativePrompt || "",
-                          category: asset.assetCategory,
-                          folderPath: asset.folderPath,
-                          savedFileName: asset.savedFileName,
-                          providerName: asset.providerName,
-                          modelName: asset.modelName || asset.model,
-                          aspectRatio: asset.aspectRatio,
-                          resolution: asset.resolution || asset.size,
-                          steps: asset.steps,
-                          cfgScale: asset.cfgScale,
-                          seed: asset.seed,
-                          rawAsset: asset,
-                        })
-                      }
-                    >
-                      <img
-                        src={asset.imageUrl}
-                        alt={asset.headline}
-                        className="h-36 w-full object-cover transition duration-200 group-hover:scale-105"
-                      />
-                      <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-slate-950/85 px-1.5 py-0.5 text-[9.5px] font-semibold text-teal-200 opacity-0 backdrop-blur transition group-hover:opacity-100">
-                        <Maximize2 className="h-2.5 w-2.5" />
-                        {bn ? "জুম" : "Zoom"}
-                      </span>
-                    </div>
-                  )}
+                  <SavedFrameThumb
+                    asset={asset}
+                    activeProjectPath={activeProjectPath}
+                    bn={bn}
+                    onZoom={(resolvedUrl) =>
+                      setLightboxItem({
+                        imageUrl: resolvedUrl,
+                        title: asset.headline || asset.savedFileName || "Generated Image",
+                        positivePrompt: asset.visualPrompt || asset.prompt || "",
+                        negativePrompt: asset.negativePrompt || "",
+                        category: asset.assetCategory,
+                        folderPath: asset.folderPath,
+                        savedFileName: asset.savedFileName,
+                        providerName: asset.providerName,
+                        modelName: asset.modelName || asset.model,
+                        aspectRatio: asset.aspectRatio,
+                        resolution: asset.resolution || asset.size,
+                        steps: asset.steps,
+                        cfgScale: asset.cfgScale,
+                        seed: asset.seed,
+                        rawAsset: asset,
+                      })
+                    }
+                  />
                   <div>
                     <div className="flex items-center justify-between gap-1">
                       <p className="truncate font-mono text-[10px] text-teal-300">
