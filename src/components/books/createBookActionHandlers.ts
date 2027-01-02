@@ -423,6 +423,23 @@ export function createBookActionHandlers(ctx: any) {
     }
   };
 
+  const handleDeleteStoryChapter = async (chNo: number, chTitle: string, ids: string[]) => {
+    if (!ids.length) return;
+    const ok = await confirmOverwrite(true, {
+      language,
+      bnLabel: `অধ্যায় "${chNo > 0 ? `CH ${chNo}: ` : ""}${chTitle}" (${ids.length}টি শট)`,
+      enLabel: `Chapter "${chNo > 0 ? `CH ${chNo}: ` : ""}${chTitle}" (${ids.length} shots)`,
+      bnHint: "ডিলিট করলেও পরে 'স্টোরি থেকে সব শট সিঙ্ক' বাটনে ক্লিক করে পুরোনো ফরম্যাটে ফিরিয়ে আনতে পারবেন।",
+      enHint: "You can restore these shots anytime using 'Sync All Shots from Story'.",
+      danger: true,
+    });
+    if (!ok) return;
+    const idSet = new Set(ids);
+    const nextPages = cartoonScenes.filter((p: any) => !idSet.has(p.id));
+    onChangeCartoonScenes(nextPages);
+    setActivePageIdx(0);
+  };
+
   const handleDeleteStoryPage = async (id: string) => {
     if (cartoonScenes.length <= 1) return;
     const target = cartoonScenes.find((p: any) => p.id === id);
@@ -913,6 +930,7 @@ export function createBookActionHandlers(ctx: any) {
     handleReloadActiveShotFromStory,
     handleUpdateStoryPage,
     handleDeleteStoryPage,
+    handleDeleteStoryChapter,
     handleBuildChapterBookFromScenes,
     handleBuildChapterComicsFromScenes,
     handleGenerateStoryPageWithLlm,

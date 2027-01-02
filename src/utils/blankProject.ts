@@ -81,6 +81,27 @@ const PER_PROJECT_UI_KEYS = [
   "ref_analyzer_selected_id",
   "ref_analyzer_group",
   "afas_focused_reference_id_v1",
+  // Strict project-wise cache isolation (v1.2.116)
+  "afas_img_char_base_face_v1",
+  "afas_img_folder_filter_v1",
+  "afas_img_gen_mode_v1",
+  "afas_book_translations_v1",
+  "afas_comic_translations_v1",
+  "afas_prompt_translations_v1",
+  "afas_book_lang_v1",
+  "afas_book_lang_custom_v1",
+  "afas_story_lang_v1",
+  "afas_story_lang_custom_v1",
+  "afas_storybook_format_v1",
+  "afas_aud_folder_filter_v1",
+  "afas_aud_kind_v1",
+  "afas_vid_folder_filter_v1",
+  "afas_ved_scene_filter_v1",
+  "afas_pb_collapsed_chars_v1",
+  "afas_pb_collapsed_look_groups_v1",
+  "afas_pb_collapsed_looks_v1",
+  "afas_concept_backup_before_sample_v1",
+  "afas_pending_concept_review_v1",
 ];
 
 export function clearProjectViewStateFromStorage(): void {

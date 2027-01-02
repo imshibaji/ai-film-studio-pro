@@ -1,56 +1,52 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: all;
+}
+
+@theme {
+  --color-studio-bg: #071017;
+  --color-studio-surface: #0d1a24;
+  --color-studio-card: #11222f;
+  --color-studio-border: #1e3647;
+  --color-studio-accent: #14b8a6;
+  --color-studio-accent-hover: #2dd4bf;
+  --color-studio-muted: #94a3b8;
+
+  --font-sans: "Inter", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @import "./styles/light-mode.css";
+@import "./styles/themes.css";
 @import "./styles/storyboard-and-editor.css";
 @import "./styles/theme-contrast.css";
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
 @layer base {
   html,
   body,
   #root {
     height: 100%;
-    background-color: #071017;
-    color: #f1f5f9;
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
     transition: background-color 0.2s ease, color 0.2s ease;
-  }
-
-  html.light,
-  html.light body,
-  html.light #root {
-    background-color: #e8edf2;
-    color: #0f172a;
   }
 }
 
-/* Custom sleek scrollbar */
+/* Custom sleek scrollbar driven by active DaisyUI theme tokens */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0d1a24;
+  background: var(--theme-scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #234257;
+  background: var(--theme-scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #14b8a6;
+  background: var(--theme-scrollbar-thumb-hover);
 }
-
-html.light ::-webkit-scrollbar-track {
-  background: #e2e8f0;
-}
-
-html.light ::-webkit-scrollbar-thumb {
-  background: #94a3b8;
-}
-
-html.light ::-webkit-scrollbar-thumb:hover {
-  background: #0d9488;
-}
-

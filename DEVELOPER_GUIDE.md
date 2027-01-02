@@ -1410,3 +1410,60 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
 - **GitHub Actions macOS Build Fix (HTTP 410 Gone on `evermeet.cx`)**:
   - Replaced deprecated `https://evermeet.cx/ffmpeg/getrelease/zip` & `ffprobe/zip` URLs (which permanently return HTTP 410 / `curl: (56)`) in `.github/workflows/release.yml`.
   - Now downloads architecture-matched static `ffmpeg` & `ffprobe` builds (`arm64` for Apple Silicon / `x64` for Intel) from GitHub Releases (`vanloctech/ffmpeg-macos`) with `--retry 3` and an automatic `brew install ffmpeg` fallback.
+
+### v1.2.112
+- **Top-Featured Multi-Character, Multi-Action & Background Reaction Guide (`src/data/multiCharacterPromptGuide.ts` + `PromptGuideView.tsx`)**:
+  - Added a dedicated, trilingual (**EN · বাংলা · हिन्दी**) section right at the **top** of **`How to Write Prompts`** covering multi-character shots (2–4 characters with distinct outfits, styles, poses such as standing, sitting, running in, stopping, layered environments, and background crowd/weather reactions) across **Image, Video, and Audio**.
+  - Includes the **Easy 5-Slot Modular Formula** (`[SHOT & LENS] + [LEFT] + [CENTER] + [RIGHT] + [ENVIRONMENT] + [BACKGROUND REACTION]`), **4 Anti-Bleed Rules**, and **5 Copy-Ready Scenario Templates** with separate Positive/Negative copy buttons and Day/Night high-contrast styling.
+
+### v1.2.113
+- **Trilingual LoRA Usage Guide (`src/data/loraGuideData.ts` + `PromptGuideView.tsx`)**:
+  - Added a dedicated, trilingual (**EN · বাংলা · हिन्दी**) **LoRA Usage Guide** inside **`How to Write Prompts`** covering base architecture matching (`SD 1.5` vs `SDXL` vs `FLUX`), safe weight ranges (`0.40–0.75`, max 1–2 LoRAs), when LoRAs are needed vs skipped, where to find Trigger Words (`Civitai` / `Hugging Face`), and exact syntax differences between **Draw Things HTTP** (trigger word only) vs **A1111/Forge** (`<lora:name:weight>`).
+
+### v1.2.114
+- **Full-Screen Zoomable Image Lightbox Modal (`src/components/image/ImageLightboxModal.tsx`)**:
+  - Click any saved image in the Library or the main studio preview canvas to open a full-screen dark WKWebView-safe lightbox modal.
+  - Supports **Zoom In/Out (`50%`–`300%`)**, **Fit**, keyboard shortcuts (`+`, `-`, `Esc`), full metadata display (Provider, Model, Aspect Ratio, Resolution, Steps, CFG, Seed, Filename), separate **Positive & Negative Prompt** copy boxes, and **Lock as Base Face**.
+- **Cleaner Studio Preview Canvas (`src/components/image/ImageGenPreviewPane.tsx`)**:
+  - Enlarged the main canvas (`min-h-[340px]`, `max-h-[460px]`), added a sleek top studio metadata bar with **Zoom** button, and made the **Assembled Prompt Output** panel **collapsible** to maximize canvas space.
+- **Library Click-to-Zoom (`src/components/image/ImageGenLibrarySection.tsx`)**:
+  - Added hover zoom overlay and click-to-open lightbox inspection for every saved image thumbnail.
+
+### v1.2.115
+- **Story Studio Scene Collapse & Clean Day/Night Palette Fix (`src/components/story/StoryStudioSceneGroupHeader.tsx`)**:
+  - Fixed Scene Group collapse so the **`Details & Look`** panel (`Scene Details`, `Attach Env/Props`, `Keywords`, `Scene Look`) now cleanly hides inside the group whenever `!isCollapsed` is false.
+  - Replaced pink/fuchsia styling (`bg-fuchsia-950/20`, `border-fuchsia-500/*`, `text-fuchsia-*`) on the Scene Details & Look panel and badges with a clean, calm **teal/slate** palette that reads crisply in both Day and Night modes.
+
+### v1.2.123
+- **Book Publishers Chapter Delete + Restore-Safe Workflow (`StoryBookMode.tsx`, `BookPublishers.tsx`, `createBookActionHandlers.ts`)**:
+  - Removed the problematic chapter-level **`Translate & save all shots in this chapter`** (`🌐`) button.
+  - Replaced it with a **`Delete Chapter`** (`Trash2`) button backed by WKWebView-safe `confirmOverwrite()` confirmation, reminding users they can restore deleted shots anytime via **`Sync All Shots from Story`**.
+- **Strict Project-Wise Cache Isolation (`src/utils/blankProject.ts`)**:
+  - Audited all `afas_*` `localStorage` keys across the codebase and added **20 missing project-scoped cache keys** to `PER_PROJECT_UI_KEYS` (including **`afas_img_char_base_face_v1`**, **`afas_book_translations_v1`**, **`afas_comic_translations_v1`**, **`afas_prompt_translations_v1`**, language/format locks, folder filters, Production Bible collapse state, and concept backups).
+  - Opening or creating a new project now clears every project-specific cache completely so zero old data leaks or overwrites across projects, while keeping global app preferences (`theme`, `language`, `currency`, API keys, recent projects) intact.
+
+### v1.2.117
+- **Image Generation Day-Mode Palette & Sticky Canvas**: Replaced harsh pink/fuchsia styling in `CharacterLookVariantPanel.tsx` and amber/beige tint in `PromptLearningTemplatesPanel.tsx` with calm teal/slate studio tones, fixed pale green `POSITIVE (EN)` readability in Day mode, and made the right-side `ImageGenPreviewPane.tsx` preview canvas sticky (`lg:sticky lg:top-20 lg:self-start`) while scrolling.
+- **Story Studio / Storybook Hover Fix**: Added missing `html.light .hover\:bg-slate-900\/*`, `.hover\:bg-slate-800\/*`, `.hover\:bg-slate-950\/*`, and `bg-slate-950/35` overrides in `src/styles/light-mode.css` so hovering scene rows stays light and crisp with high contrast.
+
+### v1.2.118
+- **Centralized Extensible Theme System**: Added `src/styles/themes.css` (`[data-theme="dark"]` Night Studio + `[data-theme="light"]` Day Studio semantic CSS custom properties & reusable `.theme-*` utility classes) and `src/utils/themeRegistry.ts` (`THEME_PRESETS`, `applyThemePreset`) wired into `src/App.tsx` and `src/index.css`. Future themes can now be added with one CSS token block and one registry entry.
+- **Image Lightbox Theme Fix**: Fixed invisible white text/icons on light background in `ImageLightboxModal.tsx` by replacing the conflicting `keep-dark-surface` + `bg-slate-950/95` combo with semantic `.theme-*` classes and fixing `html.light .keep-dark-surface` to enforce both dark background and light text together.
+
+### v1.2.119
+- **10 Distinct Studio Theme Presets (5 Day + 5 Night)**: Expanded `src/styles/themes.css` and `src/utils/themeRegistry.ts` with 5 Night themes (`Night Studio`, `Midnight Cinema`, `Obsidian Blue`, `Nord Dusk`, `Emerald Noir`) and 5 Day themes (`Day Studio`, `Warm Paper`, `Cloud Blue`, `Mint Breeze`, `Studio Pearl`).
+- **Settings Theme Preset Picker**: Added `src/components/settings/ThemePresetPicker.tsx` inside `SettingsView.tsx` with live 3-color swatches, instant preview switching, and persistent per-polarity storage (`afas_day_theme_preset_v1`, `afas_night_theme_preset_v1`).
+
+### v1.2.120
+- **Tailwind CSS v4 Upgrade**: Migrated from Tailwind v3/PostCSS to **Tailwind CSS v4** (`@tailwindcss/vite` in `vite.config.ts`, CSS-first `@theme` config in `src/index.css`), removed obsolete `postcss.config.js` and `tailwind.config.js`.
+- **Full DaisyUI v5 Integration (All 35 Themes)**: Added `daisyui@^5.0.0` with `@plugin "daisyui" { themes: all; }`, bridged DaisyUI v5 native OKLCH variables (`--color-base-*`, `--color-primary`, `--color-success`, `--color-error`, `--color-warning`) into `--theme-*` and existing Tailwind slate classes in `src/styles/themes.css`, registered all 35 built-in themes (21 Light/Day + 14 Dark/Night) in `src/utils/themeRegistry.ts`, and upgraded `ThemePresetPicker.tsx` to render live nested `data-theme` palette swatches.
+
+### v1.2.121
+- **Prompt Guide / Documentation Redesign (`PromptGuideView.tsx`)**: Added sticky top category navigation (`All Docs`, `Multi-Character`, `Core Rules`, `Engines (6)`, `LoRA Guide`, `Templates (70)`), Expand All / Collapse All buttons, collapsible card containers for every section, and migrated all boxes/badges/LoRA cards to semantic `.theme-*` classes synced with the active DaisyUI v5 theme.
+- **Missing `bg-slate-950/65` Bridge Fix & 36th Theme**: Added `bg-slate-950/65` (and `/30`, `/25`, `/20`, `/15`) to `src/styles/themes.css` fixing dark charcoal LoRA cards in Day mode, and added custom signature theme **`studio-teal`** for **36 total themes** (all 35 official DaisyUI v5 built-in themes + 1 Studio Teal).
+
+### v1.2.122
+- **Persistent Collapsible & Navigation UI State (`usePersistedState`)**: Added reusable `src/hooks/usePersistedState.ts` backed by `localStorage` and wired it into `PromptGuideView.tsx` (guide language, active doc category tab, every section's expanded/collapsed state, template filter, search query), `ImageGenPreviewPane.tsx` (Assembled Prompt Output collapse state), and `PromptLearningTemplatesPanel.tsx` (open/collapsed state) so switching screens or restarting the app preserves the exact layout the user left.
+
+### v1.2.123
+- **TypeScript Fix (`usePersistedState.ts`)**: Restored lazy initializer support (`initialValue: T | (() => T)`) in `src/hooks/usePersistedState.ts`, resolving the 2 `TS2345` errors in `VideoStudioView.tsx` (lines 82 & 94).

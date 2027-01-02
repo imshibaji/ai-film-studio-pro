@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { BookOpen, ChevronDown, ChevronUp, Sparkles, Copy, Check } from "lucide-react";
+import { usePersistedState } from "../../hooks/usePersistedState";
 
 interface PromptTemplateItem {
   id: string;
@@ -166,7 +167,7 @@ interface Props {
 }
 
 export const PromptLearningTemplatesPanel: React.FC<Props> = ({ bn, onApplyTemplate }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = usePersistedState<boolean>("afas_img_prompt_tpl_open_v1", false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copy = (id: string, text: string) => {
@@ -176,14 +177,14 @@ export const PromptLearningTemplatesPanel: React.FC<Props> = ({ bn, onApplyTempl
   };
 
   return (
-    <div className="rounded-lg border border-amber-500/30 bg-amber-950/15">
+    <div className="rounded-lg border border-slate-700/80 bg-slate-900/70">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-semibold text-amber-200 hover:text-amber-100"
+        className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-semibold text-slate-100 hover:text-teal-200"
       >
         <span className="inline-flex items-center gap-1.5">
-          <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+          <BookOpen className="h-3.5 w-3.5 text-teal-400" />
           {bn
             ? "প্রম্পট লার্নিং ও টেমপ্লেট (বাংলা + ইংরেজি গাইড)"
             : "Prompt Learning & Templates (BN + EN Guide)"}
@@ -192,8 +193,8 @@ export const PromptLearningTemplatesPanel: React.FC<Props> = ({ bn, onApplyTempl
       </button>
 
       {open && (
-        <div className="space-y-2.5 border-t border-amber-500/20 p-3">
-          <p className="text-[10.5px] leading-relaxed text-amber-100/80">
+        <div className="space-y-2.5 border-t border-slate-800 p-3">
+          <p className="text-[10.5px] leading-relaxed text-slate-300">
             {bn
               ? "পজিটিভ ও নেগেটিভ প্রম্পট সবসময় আলাদা রাখুন। যেকোনো টেমপ্লেটে 'Apply' চাপলে পজিটিভ, নেগেটিভ এবং সঠিক সাইজ/CFG/Steps আলাদাভাবে সেট হবে।"
               : "Always keep Positive and Negative prompts separate. Clicking 'Apply' fills both fields and recommended Size/CFG/Steps independently."}
@@ -266,7 +267,7 @@ export const PromptLearningTemplatesPanel: React.FC<Props> = ({ bn, onApplyTempl
                   </p>
                 </div>
 
-                <p className="font-mono text-[9.5px] text-amber-300/90">
+                <p className="font-mono text-[9.5px] text-teal-300">
                   {bn ? "Draw Things টিপস: " : "Draw Things: "}
                   {t.settingsHint}
                 </p>

@@ -1,0 +1,249 @@
+/* =====================================================================
+ * DaisyUI v5 ↔ AI Film Studio Pro Unified Theme Bridge (v1.2.120)
+ *
+ * Reads DaisyUI v5 native OKLCH CSS variables (`--color-base-*`,
+ * `--color-primary`, `--color-success`, `--color-error`, `--color-warning`)
+ * from ANY of the 35 built-in DaisyUI themes and maps them to our
+ * `--theme-*` semantic tokens + existing Tailwind slate utility classes.
+ *
+ * Every existing screen AND every new DaisyUI component (`btn`, `card`,
+ * `badge`, `tabs`, `modal`, etc.) now stays 100% synchronized.
+ * ===================================================================== */
+
+:root,
+html[data-theme] {
+  --theme-bg: var(--color-base-200, #071017);
+  --theme-surface: var(--color-base-100, #0f172a);
+  --theme-surface-alt: var(--color-base-100, #132034);
+  --theme-surface-inset: var(--color-base-300, #09121d);
+  --theme-canvas-stage: color-mix(in oklch, var(--color-base-300, #050a0f) 92%, #000000);
+  --theme-hover-bg: var(--color-base-300, #1e293b);
+
+  --theme-border: color-mix(in oklch, var(--color-base-content, #94a3b8) 18%, transparent);
+  --theme-border-strong: color-mix(in oklch, var(--color-base-content, #94a3b8) 30%, transparent);
+
+  --theme-text: var(--color-base-content, #f1f5f9);
+  --theme-text-muted: color-mix(in oklch, var(--color-base-content, #cbd5e1) 82%, transparent);
+  --theme-text-subtle: color-mix(in oklch, var(--color-base-content, #94a3b8) 65%, transparent);
+
+  --theme-accent: var(--color-primary, #14b8a6);
+  --theme-accent-soft: color-mix(in oklch, var(--color-primary, #14b8a6) 16%, transparent);
+  --theme-accent-border: color-mix(in oklch, var(--color-primary, #14b8a6) 45%, transparent);
+  --theme-accent-text: var(--color-primary, #5eead4);
+
+  --theme-positive-bg: color-mix(in oklch, var(--color-success, #10b981) 14%, var(--color-base-100, #0f172a));
+  --theme-positive-border: color-mix(in oklch, var(--color-success, #10b981) 48%, transparent);
+  --theme-positive-label: var(--color-success, #10b981);
+  --theme-positive-text: var(--color-base-content, #f1f5f9);
+
+  --theme-negative-bg: color-mix(in oklch, var(--color-error, #f43f5e) 14%, var(--color-base-100, #0f172a));
+  --theme-negative-border: color-mix(in oklch, var(--color-error, #f43f5e) 48%, transparent);
+  --theme-negative-label: var(--color-error, #f43f5e);
+  --theme-negative-text: var(--color-base-content, #f1f5f9);
+
+  --theme-warning-bg: color-mix(in oklch, var(--color-warning, #f59e0b) 16%, var(--color-base-100, #0f172a));
+  --theme-warning-border: color-mix(in oklch, var(--color-warning, #f59e0b) 50%, transparent);
+  --theme-warning-text: var(--color-base-content, #f1f5f9);
+
+  --theme-scrollbar-track: var(--color-base-200, #0d1a24);
+  --theme-scrollbar-thumb: color-mix(in oklch, var(--color-base-content, #64748b) 28%, transparent);
+  --theme-scrollbar-thumb-hover: var(--color-primary, #14b8a6);
+}
+
+/* Global App Shell wired directly to active DaisyUI theme */
+html[data-theme],
+html[data-theme] body,
+html[data-theme] #root {
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+
+html[data-theme] header,
+html[data-theme] aside {
+  background-color: var(--theme-surface) !important;
+  border-color: var(--theme-border) !important;
+}
+
+/* Bridge all existing Tailwind slate surfaces to active DaisyUI theme */
+html[data-theme] .bg-slate-900,
+html[data-theme] .bg-slate-900\/95,
+html[data-theme] .bg-slate-900\/90,
+html[data-theme] .bg-slate-900\/85,
+html[data-theme] .bg-slate-900\/80,
+html[data-theme] .bg-slate-900\/75,
+html[data-theme] .bg-slate-900\/70,
+html[data-theme] .bg-slate-900\/65,
+html[data-theme] .bg-slate-900\/60,
+html[data-theme] .bg-slate-900\/50,
+html[data-theme] .bg-slate-900\/40 {
+  background-color: var(--theme-surface) !important;
+}
+
+html[data-theme] .bg-slate-950,
+html[data-theme] .bg-slate-950\/95,
+html[data-theme] .bg-slate-950\/90,
+html[data-theme] .bg-slate-950\/85,
+html[data-theme] .bg-slate-950\/80,
+html[data-theme] .bg-slate-950\/75,
+html[data-theme] .bg-slate-950\/70,
+html[data-theme] .bg-slate-950\/65,
+html[data-theme] .bg-slate-950\/60,
+html[data-theme] .bg-slate-950\/50,
+html[data-theme] .bg-slate-950\/40,
+html[data-theme] .bg-slate-950\/35,
+html[data-theme] .bg-slate-950\/30,
+html[data-theme] .bg-slate-950\/25,
+html[data-theme] .bg-slate-950\/20,
+html[data-theme] .bg-slate-950\/15 {
+  background-color: var(--theme-surface-inset) !important;
+}
+
+html[data-theme] .bg-slate-800,
+html[data-theme] .bg-slate-800\/90,
+html[data-theme] .bg-slate-800\/80,
+html[data-theme] .bg-slate-800\/70,
+html[data-theme] .bg-slate-800\/60,
+html[data-theme] .bg-slate-800\/50,
+html[data-theme] .bg-slate-800\/40 {
+  background-color: var(--theme-hover-bg) !important;
+}
+
+html[data-theme] .border-slate-800,
+html[data-theme] .border-slate-800\/90,
+html[data-theme] .border-slate-800\/80,
+html[data-theme] .border-slate-800\/70,
+html[data-theme] .border-slate-800\/60 {
+  border-color: var(--theme-border) !important;
+}
+
+html[data-theme] .border-slate-700,
+html[data-theme] .border-slate-700\/80 {
+  border-color: var(--theme-border-strong) !important;
+}
+
+html[data-theme] .text-slate-100,
+html[data-theme] .text-slate-200 {
+  color: var(--theme-text) !important;
+}
+
+html[data-theme] .text-slate-300 {
+  color: var(--theme-text-muted) !important;
+}
+
+html[data-theme] .text-slate-400,
+html[data-theme] .text-slate-500 {
+  color: var(--theme-text-subtle) !important;
+}
+
+/* =====================================================================
+ * Reusable Semantic Theme Utility Classes (used by Modals, Lightbox, etc.)
+ * ===================================================================== */
+.theme-app-bg {
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
+}
+.theme-surface {
+  background-color: var(--theme-surface);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+.theme-surface-alt {
+  background-color: var(--theme-surface-alt);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+.theme-surface-inset {
+  background-color: var(--theme-surface-inset);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+.theme-canvas-stage {
+  background-color: var(--theme-canvas-stage);
+}
+.theme-border {
+  border-color: var(--theme-border);
+}
+.theme-text {
+  color: var(--theme-text);
+}
+.theme-text-muted {
+  color: var(--theme-text-muted);
+}
+.theme-text-subtle {
+  color: var(--theme-text-subtle);
+}
+.theme-accent-text {
+  color: var(--theme-accent-text);
+}
+.theme-accent-badge {
+  background-color: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent-border);
+  color: var(--theme-accent-text);
+}
+.theme-btn-icon {
+  background-color: var(--theme-surface-alt);
+  border: 1px solid var(--theme-border-strong);
+  color: var(--theme-text);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.theme-btn-icon:hover {
+  background-color: var(--theme-hover-bg);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-text);
+}
+.theme-positive-box {
+  background-color: var(--theme-positive-bg);
+  border: 1px solid var(--theme-positive-border);
+  color: var(--theme-positive-text);
+}
+.theme-positive-label {
+  color: var(--theme-positive-label);
+}
+.theme-negative-box {
+  background-color: var(--theme-negative-bg);
+  border: 1px solid var(--theme-negative-border);
+  color: var(--theme-negative-text);
+}
+.theme-negative-label {
+  color: var(--theme-negative-label);
+}
+.theme-warning-box {
+  background-color: var(--theme-warning-bg);
+  border: 1px solid var(--theme-warning-border);
+  color: var(--theme-warning-text);
+}
+.theme-modal-close {
+  background-color: var(--theme-negative-bg);
+  border: 1px solid var(--theme-negative-border);
+  color: var(--theme-negative-label);
+}
+.theme-modal-close:hover {
+  filter: brightness(0.95);
+}
+
+/* Guarantee `.keep-dark-surface` keeps BOTH dark background AND crisp light text */
+html.light .keep-dark-surface {
+  background-color: #0b1118 !important;
+  color: #f1f5f9 !important;
+}
+
+/* 36th Theme: AI Film Studio Signature Custom Theme ("studio-teal") */
+[data-theme="studio-teal"] {
+  color-scheme: dark;
+  --color-base-100: #0d1a24;
+  --color-base-200: #071017;
+  --color-base-300: #09151e;
+  --color-base-content: #f1f5f9;
+  --color-primary: #14b8a6;
+  --color-primary-content: #042f2e;
+  --color-secondary: #38bdf8;
+  --color-secondary-content: #082f49;
+  --color-accent: #f59e0b;
+  --color-accent-content: #451a03;
+  --color-neutral: #1e293b;
+  --color-neutral-content: #e2e8f0;
+  --color-info: #22d3ee;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #f43f5e;
+}

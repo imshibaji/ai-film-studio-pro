@@ -1,6 +1,7 @@
 import { FolderKanban, Users, BookOpen, Megaphone, Film, PlugZap, Wallet } from "lucide-react";
 import { DEFAULT_AUDIENCE, DEFAULT_CARTOON_SCENES, DEFAULT_COMIC_PANELS, DEFAULT_SCENES, DEFAULT_TIMELINE_CLIPS } from "./data/defaultProjectData";
 import { buildStarterScenesFromAudience } from "./utils/storyIdeaTemplate";
+import { applyThemeForPolarity } from "./utils/themeRegistry";
 import { AppMobileNav } from "./components/AppMobileNav";
 import { useGlobalHistory } from "./hooks/useGlobalHistory";
 import { useIdleProjectPersistence } from "./hooks/useIdleProjectPersistence";
@@ -216,7 +217,7 @@ export default function App() {
       time: new Date().toLocaleTimeString(),
       level: "info",
       source: "Studio",
-      message: "AI Film Studio Pro v1.2.111 initialized (27 API providers + multi-model loader + live pricing).",
+      message: "AI Film Studio Pro v1.2.123 initialized (27 API providers + multi-model loader + live pricing).",
     },
   ]);
 
@@ -368,8 +369,7 @@ export default function App() {
     const applyResolved = () => {
       const resolved =
         theme === "system" ? (mq?.matches ? "dark" : "light") : theme;
-      root.classList.remove("dark", "light");
-      root.classList.add(resolved);
+      applyThemeForPolarity(root, resolved);
     };
 
     applyResolved();

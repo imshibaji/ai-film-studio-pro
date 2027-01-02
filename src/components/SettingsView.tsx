@@ -16,6 +16,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { Currency, Language, ThemeMode } from "../types/studio";
+import { ThemePresetPicker } from "./settings/ThemePresetPicker";
 import { VersionHistoryPanel } from "./VersionHistoryPanel";
 import { ProjectVersionMeta } from "../utils/versionHistory";
 
@@ -187,6 +188,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </div>
+
+        <ThemePresetPicker bn={bn} theme={theme} onChangeTheme={onChangeTheme} />
       </section>
 
       {/* Version History & Snapshots */}

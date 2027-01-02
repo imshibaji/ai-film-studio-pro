@@ -25,6 +25,7 @@ export const StoryBookMode: React.FC<any> = ({
   handleBuildChapterBookFromScenes,
   handleDecodeActivePagePrompts,
   handleDeleteStoryPage,
+  handleDeleteStoryChapter,
   handleGenerateArtwork,
   handleGenerateStoryPageWithLlm,
   handleReloadActiveShotFromStory,
@@ -149,19 +150,22 @@ export const StoryBookMode: React.FC<any> = ({
                         </span>
                         <button
                           type="button"
-                          disabled={translatingAll}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleTranslateChapter(ch.chNo);
+                            void handleDeleteStoryChapter?.(
+                              ch.chNo,
+                              ch.chTitle,
+                              ch.items.map((x: any) => x.pg.id)
+                            );
                           }}
-                          className="rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-40"
+                          className="inline-flex items-center justify-center rounded border border-rose-500/35 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
                           title={
                             bn
-                              ? `এই অধ্যায়ের সব শট অনুবাদ ও সেভ করুন (${resolvedBookLangName})`
-                              : `Translate & save all shots in this chapter (${resolvedBookLangName})`
+                              ? `এই অধ্যায়টি মুছে ফেলুন (পরে 'স্টোরি থেকে সব শট সিঙ্ক' করে ফিরিয়ে আনা যাবে)`
+                              : `Delete this chapter (restore anytime via 'Sync All Shots from Story')`
                           }
                         >
-                          🌐
+                          <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
                     </div>

@@ -80,7 +80,7 @@ export const StoryStudioSceneGroupHeader: React.FC<any> = React.memo(({
                               const hasSceneOv = Boolean((div?.lookOverride || "").trim());
                               return hasSceneOv ? (
                                 <span
-                                  className="shrink-0 whitespace-nowrap rounded border border-fuchsia-500/50 bg-fuchsia-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-fuchsia-200"
+                                  className="shrink-0 whitespace-nowrap rounded border border-teal-500/50 bg-teal-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-teal-200"
                                   title={div?.lookOverride || ""}
                                 >
                                   👗 {language === "bn" ? "লুক" : "Look"}
@@ -144,8 +144,8 @@ export const StoryStudioSceneGroupHeader: React.FC<any> = React.memo(({
                             }}
                             className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold ${
                               hasSceneOv
-                                ? "border-fuchsia-500/60 bg-fuchsia-500/15 text-fuchsia-200"
-                                : "border-slate-700 bg-slate-900/90 text-slate-300 hover:border-fuchsia-500/40 hover:text-fuchsia-200"
+                                ? "border-fuchsia-500/60 bg-teal-500/15 text-teal-200"
+                                : "border-slate-700 bg-slate-900/90 text-slate-300 hover:border-teal-500/40 hover:text-teal-200"
                             }`}
                             title={
                               language === "bn"
@@ -211,13 +211,13 @@ export const StoryStudioSceneGroupHeader: React.FC<any> = React.memo(({
                   </div>
 
                   {/* Scene-level Look / Wardrobe Override Bar */}
-                  {openSceneLookKey === group.key && group.key > 0 && onChangeShotDivisions && (() => {
+                  {!isCollapsed && openSceneLookKey === group.key && group.key > 0 && onChangeShotDivisions && (() => {
                     const div = shotDivisions.find((d: any) => d.shotNumber === group.key);
                     const val = div?.lookOverride || "";
                     const sceneDetVal = div?.sceneDetails || "";
                     return (
                       <div
-                        className="space-y-2 border-b border-fuchsia-500/25 bg-fuchsia-950/20 px-3 py-2"
+                        className="space-y-2 border-b border-teal-500/25 bg-slate-900/70 px-3 py-2.5"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="space-y-1">
@@ -360,7 +360,7 @@ export const StoryStudioSceneGroupHeader: React.FC<any> = React.memo(({
                           </div>
                         </div>
                         <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-                          <span className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-fuchsia-200">
+                          <span className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-teal-300">
                             {language === "bn" ? "সিন লুক:" : "Scene Look:"}
                           </span>
                           <BufferedInput
@@ -372,7 +372,7 @@ export const StoryStudioSceneGroupHeader: React.FC<any> = React.memo(({
                                 ? "যেমন: Piyali: বেনারসি শাড়ি... | Ashok: কুর্তা..."
                                 : "e.g. Piyali: ... | Ashok: ..."
                             }
-                            className="min-w-[120px] flex-1 rounded-lg border border-fuchsia-500/35 bg-slate-950 px-2.5 py-1 text-xs text-fuchsia-100 focus:border-fuchsia-400 focus:outline-none"
+                            className="min-w-[120px] flex-1 rounded-lg border border-teal-500/35 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 focus:border-teal-400 focus:outline-none"
                           />
                           <button
                             type="button"

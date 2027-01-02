@@ -30,7 +30,7 @@ export const CharacterLookVariantPanel: React.FC<CharacterLookVariantPanelProps>
   const hasBaseFace = Boolean(lockedBaseFaceUrl);
 
   return (
-    <div className="space-y-2.5 rounded-lg border border-fuchsia-500/30 bg-fuchsia-950/15 p-3">
+    <div className="space-y-2.5 rounded-lg border border-teal-500/30 bg-slate-900/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           {hasBaseFace ? (
@@ -38,7 +38,7 @@ export const CharacterLookVariantPanel: React.FC<CharacterLookVariantPanelProps>
           ) : (
             <Unlock className="h-3.5 w-3.5 text-amber-400" />
           )}
-          <span className="text-[11px] font-bold text-fuchsia-200">
+          <span className="text-[11px] font-bold text-teal-300">
             {bn
               ? `${characterName} — লুক ভ্যারিয়েন্ট ও ফেস-আইডেন্টিটি লক`
               : `${characterName} — Look Variants & Face Lock`}
@@ -76,7 +76,7 @@ export const CharacterLookVariantPanel: React.FC<CharacterLookVariantPanelProps>
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-fuchsia-400/50 bg-fuchsia-500/20 px-2 py-1 text-[10.5px] font-semibold text-fuchsia-100 hover:bg-fuchsia-500/30">
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-teal-500/40 bg-teal-500/15 px-2 py-1 text-[10.5px] font-semibold text-teal-200 hover:bg-teal-500/25">
               <Upload className="h-3 w-3" />
               {hasBaseFace
                 ? bn
@@ -148,8 +148,8 @@ export const CharacterLookVariantPanel: React.FC<CharacterLookVariantPanelProps>
               onClick={() => onSelectLook(lk.id)}
               className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
                 selectedLookId === lk.id
-                  ? "border-fuchsia-400 bg-fuchsia-500/25 text-fuchsia-100"
-                  : "border-slate-700 bg-slate-900 text-slate-300 hover:border-fuchsia-500/50"
+                  ? "border-teal-400 bg-teal-500/20 text-teal-200"
+                  : "border-slate-700 bg-slate-900 text-slate-300 hover:border-teal-500/50"
               }`}
               title={lk.wardrobe || lk.label}
             >
