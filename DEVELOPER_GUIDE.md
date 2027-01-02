@@ -1204,3 +1204,209 @@ Because `fail-fast: false` is enabled, if one OS fails, the other platforms stil
   - Local `refPast` / `refFuture` history stack (up to 20 snapshots) automatically captures state before every single analyze, batch analyze, clear, or reset.
   - Compact toolbar **`Undo` / `Redo` / `Reset`** controls plus per-item **`Clear`** (`RotateCcw`) button beside `Report ↓`.
   - WKWebView-safe `ReferenceResetModal` lets users safely clear the selected item's analysis, reset all analysis reports, or clear the synthesized concept draft — without deleting uploaded image/video/text files.
+
+### v1.2.72
+- Added **Provider & Model Selection** directly inside `Reference Analyzer` (`ReferenceInspectorPane.tsx`, `ReferenceAnalyzerView.tsx`, `referenceAnalyzer.ts`):
+  - Lists enabled LLM providers sorted `FREE` / `free_local` first, displaying only live/verified models (`model`, `loadedModels`, `customModels`).
+  - Persists chosen provider & model (`afas_ref_llm_prov_v1`, `afas_ref_llm_model_v1`) and routes single Analyze, Batch Analyze, and Generate Film Concept through the exact selected provider and model.
+
+### v1.2.73
+- Added **Auto-Unload Local Models Engine** (`src/utils/localModelUnload.ts`):
+  - Best-effort automatic memory release after local job completion across **Ollama** (`keep_alive: 0`), **LM Studio** (`POST /api/v1/models/unload` / `/v1/models/unload`), **ComfyUI** (`POST /free`), **Automatic1111 / Forge** (`POST /sdapi/v1/unload-checkpoint`), and **TabbyAPI** (`POST /v1/model/unload`).
+  - Cloud APIs are safely skipped; `llm.ts` respects persisted `afas_auto_unload_local_v1` (default ON) and supports `skipAutoUnload` for batch operations.
+- Added calm, realistic **System Performance Monitor** pill (`src/components/SystemPerfPill.tsx`) in the Header:
+  - Displays real JS Heap RAM (when available, otherwise honest `Normal (OS managed)`), logical CPU core count, and live UI responsiveness FPS with calm thresholds (`Smooth` / `Busy` / `Heavy`).
+  - Includes inline `Auto-Unload Local Models` toggle and 1-click **`Free VRAM / Unload Now`** button.
+
+### v1.2.74
+- Added **Real OS System Metrics** (`src-tauri/src/sys_metrics.rs`, zero new Cargo dependencies):
+  - Returns live **CPU usage %**, **RAM usage % (`used GB / total GB`)**, and **Hard Disk free space (`free GB / total GB`)** on macOS, Linux, and Windows via `get_system_metrics`.
+- Upgraded **`SystemPerfPill.tsx`** in Header:
+  - Compact pill shows live **`CPU X% · RAM Y%`** (with calm emerald/amber/rose thresholds so normal usage never looks alarming).
+  - Expandable popover shows CPU, RAM, and Disk progress bars, UI FPS, `Auto-unload local models` toggle, and 1-click **`Free VRAM / Unload Now`** button.
+
+### v1.2.75
+- Fixed narrow **System Performance Monitor** popover (`src/components/SystemPerfPill.tsx`): replaced non-standard Tailwind class `w-76` with `w-[340px] sm:w-[360px]` and added `whitespace-nowrap` on header badge, labels, and values so CPU, RAM, and Disk rows sit cleanly on single lines.
+- Added **LLM Provider & Model Selector** inside **Book Publishers** (`src/components/book/BookLlmSelectorBar.tsx`, `src/components/BookPublishers.tsx`): sorts `FREE` / `free_local` providers first, lists only live/verified models, persists choices (`afas_book_llm_prov_v1`, `afas_book_llm_model_v1`), and routes all Book/Comic LLM generation & translation calls through `activeBookLlm`.
+
+### v1.2.76
+- Added **AI Model Defaults & Global Custom Instructions** inside **Settings** (`src/utils/llmDefaults.ts`, `src/components/settings/LlmDefaultsSettingsCard.tsx`, `src/components/SettingsView.tsx`):
+  - Toggleable **Global Custom Instructions** textarea appended centrally to `systemPrompt` inside `generateWithLlm` (`src/utils/llm.ts`).
+  - Full parameter controls with live sliders: **Temperature** (`0.0–2.0`), **Top-P** (`0.1–1.0`), **Max Tokens** (`256–16384`), **Frequency Penalty** (`0.0–2.0`), **Presence Penalty** (`0.0–2.0`), optional **Seed**, and **Stop Sequences**.
+  - Includes 1-click **`Precise (JSON)`**, **`Balanced`**, **`Creative (Story)`** presets and **`Reset`**.
+  - Persists to `localStorage` (`afas_llm_generation_defaults_v1`) and applies across all LLM-powered studios.
+
+### v1.2.77
+- Added **5 built-in 1-click Custom Instruction Samples** directly inside **Settings → AI Model Defaults & Custom Instructions** (`src/utils/llmDefaults.ts`, `src/components/settings/LlmDefaultsSettingsCard.tsx`):
+  - `Cinematic Realistic`, `BN Dialogue + EN Visuals`, `Strict JSON & Continuity`, `Fast Reels / Shorts`, and `Story Book Prose`.
+  - Click appends cleanly without overwriting existing instructions (with duplicate check) plus a compact `Clear` button.
+
+### v1.2.78
+- Fixed **LM Studio auto-unload** (`src/utils/localModelUnload.ts`):
+  - Removed the unsupported `"model"` key that triggered `unrecognized_keys` on `POST /api/v1/models/unload`, sending strictly `{ "instance_id": "..." }`.
+  - Added `GET /api/v1/models` lookup to resolve exact `loaded_instances[].id` values before unloading.
+  - Removed the invalid `POST /v1/models/unload` fallback that logged `Unexpected endpoint or method`.
+
+### v1.2.79
+- **Draw Things (Local macOS · HTTP API — FREE) Integration**:
+  - Added `draw_things_local` preset in `src/utils/storage.ts` (`http://127.0.0.1:7860`, `tier: "free_local"`, `$0` cost, Bridge Mode OFF).
+  - Created `src/utils/drawThingsApi.ts` helper for `GET /sdapi/v1/options` (fallback `GET /`) active model detection and `POST /sdapi/v1/txt2img` & `/sdapi/v1/img2img` generation (omitting `model` when blank to use the active UI model, or passing an exact `.ckpt` filename).
+  - Routed Draw Things inside `fetchAvailableModels()` and `loadAndActivateModel()` in `src/utils/llm.ts` with honest API limitation messaging (Draw Things HTTP API reports the currently loaded UI model and does not expose a full installed-models directory list or standalone `load-model` endpoint).
+  - Wired Draw Things generation inside `src/components/ImageGenStudio.tsx` while keeping every file in `src/` strictly `<= 1,000` lines.
+
+
+### v1.2.80
+- **TypeScript Fix (`src/utils/llm.ts`)**: Moved the `isDrawThingsProvider(provider)` check from `fetchAvailableModels()` into `loadAndActivateModel()`, fixing `TS2304: Cannot find name 'cleanModel'` and `TS2322: Type 'string' is not assignable to type 'LlmModelOption[]'`.
+
+
+### v1.2.81
+- **Voicebox (Local macOS · TTS & Voice Cloning) Integration**:
+  - Added `voicebox_local` preset in `src/utils/storage.ts` (`http://127.0.0.1:17493`, `category: "voice"`, `tier: "free_local"`, `$0` cost).
+  - Created `src/utils/voiceboxApi.ts` supporting `GET /profiles` (live profile discovery), `POST /generate` (raw WAV / base64 WAV audio synthesis by `profile_id`), and `POST /speak` (local playback).
+  - Routed Voicebox inside `fetchAvailableModels()` and `loadAndActivateModel()` in `src/utils/llm.ts` so **API Hub → Fetch Models** lists saved Voicebox profiles live.
+
+
+### v1.2.82
+- **Draw Things Active Model Detection Fix (`src/utils/drawThingsApi.ts`)**:
+  - Broadened JSON model extraction across `model`, `sd_model_checkpoint`, `model_file`, `model_name`, `checkpoint`, `active_model`, nested `config`/`parameters`/`options`, and any `.ckpt`/`.safetensors` string value.
+  - Added `DRAW_THINGS_ACTIVE_SENTINEL` (`"active"`) fallback when Draw Things responds HTTP 200 without an explicit model key, preventing `0 models returned by /models` errors in Image Generation while omitting `model` on generation requests so Draw Things uses whichever model is active in its UI.
+
+
+### v1.2.83
+- **WKWebView CORS `Load failed` Permanent Fix (`src-tauri/src/local_http.rs`)**:
+  - Added zero-dependency Rust localhost HTTP proxy command `local_http_request` (strictly restricted to `127.0.0.1` / `localhost` / `[::1]`) using the OS `curl` binary via `spawn_blocking` and stdin `--data-binary @-` (safe for large base64 `img2img` payloads, non-blocking for long M1 renders).
+  - Registered `local_http::local_http_request` in `src-tauri/src/main.rs` and added `isLocalhostUrl()` / `localHttpRequest()` in `src/utils/tauri.ts`.
+  - Updated `src/utils/drawThingsApi.ts` and `src/utils/voiceboxApi.ts` to route localhost HTTP requests through Rust IPC inside Tauri, bypassing macOS WKWebView CORS blocks (`TypeError: Load failed` in 0.0s).
+
+
+### v1.2.84
+- **Draw Things `HTTP 422` & API Hub Live Fetch Fix**:
+  - Removed duplicate `cfg_scale` key in `src/utils/drawThingsApi.ts`, sending only `guidance_scale` to satisfy Draw Things' strict HTTP API validation (`must only specify one of ["guidance_scale", "cfg_scale"]`).
+  - Updated `handleFetchModels()` in `src/components/ApiHubView.tsx` so `Draw Things` and `Voicebox` call live `fetchAvailableModels()` instead of returning an empty static catalog.
+
+
+### v1.2.85
+- **Global Image Generation Defaults & Negative Prompt Settings**:
+  - Added `src/utils/imageDefaults.ts` (`afas_image_gen_defaults_v1`) with persisted default negative prompt, positive quality suffix, size, steps, CFG/guidance scale, seed, auto-apply toggle, and 4 built-in 1-click presets (`SDXL Cinematic (Ragnarok)`, `M1 Fast Lightning (4–6 steps)`, `Photoreal Portrait Lock`, `Widescreen Film Frame (16:9)`).
+  - Created `src/components/settings/ImageDefaultsSettingsCard.tsx` and mounted it inside `src/components/SettingsView.tsx` below `LlmDefaultsSettingsCard`.
+  - Wired `loadImageDefaults()` into `src/components/ImageGenStudio.tsx` so global defaults apply automatically when Image Studio opens or when a field is left blank, while manual studio edits always override them.
+
+
+### v1.2.86
+- **Top Window Title Version Sync Fix (`src-tauri/tauri.conf.json`)**: Updated stale `"title": "AI Film Studio Pro v1.2.20"` to `"title": "AI Film Studio Pro v1.2.86"` so the macOS/desktop top title bar matches `package.json`, `index.html`, and the in-app header badge on every release.
+
+
+### v1.2.87
+- **Disk-First Binary Media Storage Engine (`src-tauri/src/media_store.rs` + `src/utils/mediaStore.ts`)**:
+  - Added zero-dependency Rust commands `save_data_url_asset` and `read_media_as_data_url` (registered in `src-tauri/src/main.rs`) to save/read real binary files (`.png`, `.jpg`, `.webp`, `.wav`, `.mp3`, `.m4a`, `.ogg`, `.mp4`, `.mov`, `.webm`) inside project folders instead of bloating JSON manifests with base64 text.
+  - Added `imageFilePath` and `mediaRelativePath` fields to `AdAsset` (`src/types/studio.ts`).
+  - Updated `saveAssetRecord()` in `src/components/ImageGenStudio.tsx` so generated images save directly to disk with proper extensions right alongside `.prompt.txt`, then link lightweight asset URLs via Tauri's `convertFileSrc` protocol.
+  - Synced all 7 versioned files including `src-tauri/tauri.conf.json` window `"title"` to `AI Film Studio Pro v1.2.87`.
+
+
+### v1.2.88
+- **TypeScript Fix (`src/utils/mediaStore.ts`)**: Replaced non-existent `toAssetUrl` import with the existing `getLocalMediaUrl` helper exported from `src/utils/tauri.ts`, fixing `TS2305`.
+
+
+### v1.2.89
+- **Local-First Image Config Priority & Explicit Global Override Buttons**:
+  - Updated `src/utils/imageDefaults.ts` (`autoApplyToStudio: false` by default) and `src/components/ImageGenStudio.tsx` so local studio dimensions, steps, CFG, and seed always take priority and are never silently overwritten on mount.
+  - Added **Pull Global Prompts** and **Apply All Global** 1-click buttons plus `768x1024`, `832x1216`, and `1216x704` resolution presets inside `src/components/image/ImageGenConfigPanel.tsx`.
+  - Synced all 7 versioned files and `src-tauri/tauri.conf.json` window `"title"` to `AI Film Studio Pro v1.2.89`.
+
+
+### v1.2.90
+- **Local LLM Model Loading Fix (`src/utils/llm.ts`)**: Routed all localhost LLM `fetchAvailableModels()` calls (`LM Studio`, `Ollama` `/v1/models` & `/api/tags`, `LocalAI`, custom local servers) through the Rust IPC `local_http_request` proxy inside Tauri so macOS WKWebView CORS blocks never hide local LLMs.
+- **Draw Things Dual-Transport Probe (`src-tauri/src/local_http.rs` + `src/utils/drawThingsApi.ts`)**: Added zero-dependency Rust `check_local_port` TCP probe and `checkDrawThingsTransports()` (checks both `HTTP 7860` and `gRPC 7859`) plus automatic render duration tracking (`afas_drawthings_last_ms_v1`).
+- Synced all 7 versioned files and `src-tauri/tauri.conf.json` window `"title"` to `AI Film Studio Pro v1.2.90`.
+
+
+### v1.2.91
+- **Project Workspace File Manager Delete Fix (`WorkspaceDeleteModal.tsx` + `ProjectWorkspaceView.tsx`)**:
+  - Replaced blocked `window.confirm()` inside `handleDeleteNode()` (which silently fails on macOS WKWebView/Tauri) with a new WKWebView-safe in-app confirmation modal (`src/components/workspace/WorkspaceDeleteModal.tsx`, supports `Escape` cancel, warning for folder deletion, and loading state).
+  - Fixed tab/folder cleanup matching (`p === node.path || p.startsWith(node.path + "/")`) so deleting a file/folder never closes unrelated sibling paths with a shared prefix.
+  - Synced all 7 versioned files and `src-tauri/tauri.conf.json` window `"title"` to `AI Film Studio Pro v1.2.91`.
+
+
+### v1.2.92
+- **Draw Things `img2img` `init_images[0]` Base64 Fix (`src/utils/drawThingsApi.ts`)**: Added `resolveRefImageBase64()` to convert Tauri `asset://` URLs, local disk paths (via Rust `readMediaAsDataUrl`), `http(s)` URLs, and `data:` URIs into clean whitespace-free base64 before sending `init_images[0]`, fixing `HTTP 422 DecodingError.dataCorrupted`.
+- Synced all 7 versioned files and `src-tauri/tauri.conf.json` window `"title"` to `AI Film Studio Pro v1.2.92`.
+
+
+### v1.2.106
+- **Delete Confirmation Modal Day/Night Contrast Fix (`src/components/workspace/WorkspaceDeleteModal.tsx`)**: Replaced Tailwind classes overridden by `html.light` (`bg-slate-950/75` opaque white backdrop, invisible `text-white` title, and washed-out `Cancel` button) with explicit theme-aware colors and a proper semi-transparent blurred backdrop so the modal looks crisp in both Day (Light) and Night (Dark) modes.
+- Synced all 7 versioned files and `src-tauri/tauri.conf.json` window `"title"` to `AI Film Studio Pro v1.2.106`.
+
+### v1.2.106
+- **Book Publishers Direct Image Generation Fix (`createBookActionHandlers.ts`)**: Routed Draw Things requests through `generateWithDrawThings()` and localhost OpenAI-compatible image providers through Rust IPC `localHttpRequest()` to eliminate macOS WKWebView CORS `Load failed` errors. Also saves generated artwork as real `.png` files under `06_storybook_flipbook/<lang>/images/` on disk.
+- **Book Publishers Exact Chapter/Shot Image Matching & Ordering (`createBookActionHandlers.ts`, `StoryBookMode.tsx`, `ComicBookMode.tsx`, `BookPublishers.tsx`)**: Replaced loose `keyframeAssets[0]` fallback with strict `(sceneNumber, shotNumber)` / `shotLabel` matching so unrelated shots (e.g., S1 wedding photo on S5 apartment life) never leak across pages, and added numeric shot sorting (`S1`..`S12`) inside each chapter.
+
+### v1.2.106
+- **Two-Way Aspect Ratio ↔ Resolution Sync (`ImageGenStudio.tsx`, `ImageGenConfigPanel.tsx`)**: Clicking the `16:9`, `9:16`, `1:1`, or `4:5` ratio buttons now immediately updates `imgConfig.size` (`1280x720`, `720x1280`, `1024x1024`, `896x1120`) so both the config summary badge and the generated API request (Draw Things & OpenAI-compatible providers) use the chosen dimension. Added `896x1120 (4:5)` to the Resolution dropdown and synced the active ratio pill back whenever Resolution or `Apply All Global` changes.
+
+### v1.2.106
+- **App-Wide Clean Project Switching (`AppWorkspaceRouter.tsx`, `blankProject.ts`)**: Keyed all project-scoped views (`ReferenceAnalyzerView`, `AudienceFlowView`, `StoryStudioView`, `ImageGenStudio`, `AudioStudioView`, `VideoStudioView`, `BookPublishers`, `VideoEditorView`) with `projectKey = activeProjectPath || activeProjectName || "default"` so switching projects cleanly remounts every view with zero stale state. Added `ref_analyzer_selected_id`, `ref_analyzer_group`, and `afas_focused_reference_id_v1` to `PER_PROJECT_UI_KEYS` so old selections are cleared on switch. Also synced stale `appVersion` prop in `AppWorkspaceRouter.tsx`.
+- **Reference Analyzer Fresh Reload & Loader (`ReferenceAnalyzerView.tsx`)**: Immediately clears previous project items/concept/history/errors on `activeProjectPath` change, reloads `references_index.json` and `film_concept_from_refs.json` via `Promise.all` with a cancellation guard against race conditions, selects a valid item from the new project, dispatches `afas_references_updated`, and displays a visible loading banner during reload.
+
+### v1.2.106
+- **Stop / Cancel Button for Live Image Generation (`ImageGenStudio.tsx`, `drawThingsApi.ts`)**: Added a red **Stop / বন্ধ করুন** button beside **Generate Live Image** whenever generation is active. Uses a cancel token + `AbortController` to abort browser `fetch` requests immediately, discards late-arriving responses so cancelled runs never overwrite state or save unwanted files, and sends a best-effort `POST /sdapi/v1/interrupt` request to Draw Things via Rust IPC.
+
+### v1.2.106
+- **Full Disk Cleanup When Deleting Generated Images (`ImageGenLibrarySection.tsx`, `ImageGenStudio.tsx`)**: Deleting an image card from the Saved Designs & Frames library now opens the WKWebView-safe `WorkspaceDeleteModal` confirmation and removes **both** the binary image file (`.png`/`.jpg`/`.jpeg`/`.webp`/`.gif`, via `imageFilePath`, `mediaRelativePath`, and stem-matching fallback for older assets) **and** its companion `.prompt.txt` file from the project folder on disk via Rust `deleteDiskPath()`.
+
+### v1.2.106
+- **App-Wide Semantic Concise Prompt Engineering (`promptGuidelines.ts`, `createQuickShotActions.ts`, `createBulkGenerateActions.ts`)**: Rewrote all Image, Video, Audio, SRT, Prop, Storybook, Comic, Translation, and Storyboard system prompts into ultra-concise, keyword-first semantic instructions (**max 2–3 lines / 20–45 words** per visual/motion prompt) with zero filler words and strict **Prev→Curr→Next** character face, wardrobe, prop, and lighting continuity. Trimmed bloated positive/negative cue defaults so both Draw Things/SDXL and small local LLMs follow instructions accurately.
+
+### v1.2.106
+- **TypeScript Build Fixes (`ImageGenLibrarySection.tsx`, `ImageGenStudio.tsx`)**: Added required `ProjectTreeNode` fields (`rel_path`, `size_bytes`, `ext`, `children`) to `pendingNode` in `ImageGenLibrarySection.tsx`, and moved the `genCancelTokenRef`/`myToken` cancellation guard out of `handleTestConnection` into `handleGenerateImage`'s `catch` block.
+
+### v1.2.106
+- **Scoped Clear & Reset Buttons (`SectionClearResetButton.tsx`, `AppWorkspaceRouter.tsx`)**: Added a WKWebView-safe **Clear & Reset / ক্লিয়ার ও রিসেট** button to **Image Generation** (`03_images/`), **Audio Studio** (`04_audio/`), **Video Studio** (`05_video_clips/`), and **Book Publishers** (`06_storybook_flipbook/`). Confirming deletes ONLY that specific subfolder on disk (via recursive Rust `delete_path`), clears its scoped `localStorage` keys and React state, and remounts the view cleanly without touching the rest of the project.
+- **Draw Things Remote Stop Feedback (`drawThingsApi.ts`, `ImageGenStudio.tsx`)**: Upgraded `interruptDrawThings()` to try `POST /sdapi/v1/interrupt`, `/interrupt`, and `/sdapi/v1/skip` and return whether the server accepted it. If Draw Things HTTP API (port 7860) does not support remote interrupt, the app now tells the user honestly while still discarding any late result locally.
+
+### v1.2.106
+- **Strict Positive / Negative Prompt Separation (`ImageGenStudio.tsx`)**: Removed the hardcoded `Negative: blurry, distorted hands, extra limbs, duplicate face...` line, `[KEYFRAME | ...]` header, and bloated `Consistency:` sentence from `assembledPrompt` so Draw Things and copy-paste receive ONLY clean positive visual keywords. Also added automatic extraction in `handleGenerateImage()` that strips any pasted `Negative: ...` text from the positive prompt and merges it strictly into the dedicated `negativePrompt` / `negative_prompt` API field.
+
+### v1.2.106
+- **App-Wide Negative Prompt Separation (`ReferenceStudioBriefsTab.tsx`, `AudioStudioView.tsx`, `BookPublishers.tsx`, `createBookActionHandlers.ts`, `promptGuidelines.ts`)**: Removed all negative phrases (`Negative: ...`, `no text`, `no speech bubbles`, `Audio Negative`) from positive assembled/copied prompts across Reference Briefs, Audio Studio, Story Book, and Comic Book. Book Publishers now passes clean negative exclusions strictly inside Draw Things' dedicated `negativePrompt` field.
+
+### v1.2.106
+- **Photoreal Single-Portrait Default for Character Design (`promptGuidelines.ts`, `imageGenHelpers.ts`)**: Replaced the multi-view `character turnaround sheet` prompt (which caused cartoon bias and tiny blurry faces on SDXL/Draw Things) with a **RAW candid single photorealistic studio portrait** (85mm, head-and-shoulders close-up, natural skin pores, sharp eyes, centered bindi). Added cartoon/illustration/multiple-views exclusions to `DEFAULT_IMAGE_NEGATIVE_PROMPT` and tuned default `cfgScale` to `5.0` and `steps` to `28`.
+- **Bilingual Prompt Learning & Templates Section (`PromptLearningTemplatesPanel.tsx`, `ImageGenStudio.tsx`)**: Added a collapsible **Prompt Learning & Templates (BN + EN Guide)** panel with 6 practical templates (Base Face Portrait, Full-Body Outfit, Close-Up Bindi Lock, Empty Location Plate, Hero Prop Macro, Inpaint Extra-Limb Fix). Each shows Bengali + English guidance, separate Positive/Negative copy buttons, Draw Things settings tips, and 1-click **Apply**.
+
+### v1.2.106
+- **Dedicated `How to Write Prompts` Hub (`PromptGuideView.tsx`, `promptGuideData.ts`, `Sidebar.tsx`, `AppWorkspaceRouter.tsx`, `studio.ts`)**: Added a new Sidebar page featuring a trilingual (**English · বাংলা · हिन्दी**) A–Z prompt engineering guide (4-slot formula with `[YOUR DATA]` placeholders, Positive vs. Negative separation, Face/Bindi/Outfit consistency rules, Draw Things SDXL sweet-spot settings), live search, category filters, and **44 copy-ready templates** across **Image (18)**, **Video (10)**, **Audio (8)**, and **Text / Books (8)** with separate 1-click **Copy Positive** and **Copy Negative** buttons.
+
+### v1.2.106
+- **Complete Multi-Engine Prompt Bible (`promptBibleExtra.ts`, `PromptGuideView.tsx`, `promptGuideData.ts`)**: Expanded `How to Write Prompts` from 44 to **70 copy-ready templates** and added a trilingual (**EN · বাংলা · हिन्दी**) **Multi-Engine Cheat Sheet** covering **SDXL / Juggernaut XL**, **FLUX.1 (Dev / Schnell / Pro)**, **Midjourney v6/v7**, **Google Imagen / Gemini Image**, **Wan 2.1 / Kling / Veo / LTX**, and **Voicebox / ElevenLabs / Suno / Lyria** — including natural-prose FLUX prompts, typography posters, stylized MJ presets, advanced video camera moves, and extra audio/foley cues.
+
+### v1.2.107
+- **Default Character Design -> Real Photorealistic Full-Body Multi-View Character Sheet**:
+  - Updated `buildImageDesignSystemPrompt("character_sheet")` in `src/utils/promptGuidelines.ts` to default to a real-life studio photography horizontal 3-view full-body turnaround sheet (front view, side profile, back view) of the exact same real human actor on a seamless neutral gray cyclorama.
+  - Updated `buildCharacterLookPrompt()` in `src/components/image/imageGenHelpers.ts` (both default base sheet and look variants) to generate full-body head-to-toe photorealistic turnaround sheets with strict anti-cartoon photography language.
+  - Removed `"character sheet, multiple views"` from `DEFAULT_IMAGE_NEGATIVE_PROMPT` and `IMG_NEG` in `src/data/promptGuideData.ts` so SDXL/Draw Things no longer suppresses the full-body character sheet layout, while strengthening anti-cartoon/anatomy guards (`comic, drawing, cgi, deformed face, extra limb, cropped feet, overlapping bodies`).
+  - Updated `PromptLearningTemplatesPanel.tsx` so Template #1 is **Real Photoreal Full-Body Character Sheet (Default)** (`1216x704`, 16:9, CFG 5.0, 30 steps) and retained Single Close-Up Portrait as Template #1b for optional IP-Adapter Face Lock.
+
+### v1.2.108
+- **Master Character Reference Sheet (Front Face Close-Up + Full-Body 3-View Together)**:
+  - Updated `buildImageDesignSystemPrompt("character_sheet")` in `src/utils/promptGuidelines.ts` and `buildCharacterLookPrompt()` in `src/components/image/imageGenHelpers.ts` (both base sheet and look variants) to include **BOTH** in a single real-life photorealistic studio sheet: a large sharp **front-facing head-and-shoulders close-up portrait on the left** (for face ID & IP-Adapter reuse) **AND** a **horizontal full-body 3-view lineup on the right** (front view, side profile, back view).
+  - Updated `PromptLearningTemplatesPanel.tsx` so Template #1 is **Master Character Sheet: Front Face + Full-Body 3-View (Default)** (`1280x720`, 16:9 HD), while retaining **1a. Full-Body 3-View Only** and **1b. Single Front Face Close-Up Portrait** for quick 1-click switching.
+
+### v1.2.109
+- **Permanent Fix for Draw Things `img2img` HTTP 422 `init_images` Height/Width Mismatch**:
+  - Added `fitDataUrlToExactSize()` inside `src/utils/drawThingsApi.ts` and updated `resolveRefImageBase64(refImageDataUrl, width, height)` in `generateWithDrawThings()`.
+  - Whenever a Face Lock / reference image has different dimensions from the target generation `size` (e.g., portrait `1152px` tall face ref used with a `1024x576` / `576px` tall landscape shot), it automatically resizes/cover-crops the image on an offscreen canvas to the **exact** `width × height` before sending `init_images[0]` to Draw Things, using an upper-biased vertical crop (`0.18`) so faces and heads stay cleanly framed without distortion or HTTP 422 rejections.
+
+### v1.2.110
+- **Day (Light) Mode Contrast Fix (`src/styles/light-mode.css`)**:
+  - Fixed unreadable pale-on-light text in **`How to Write Prompts`** (`PromptGuideView.tsx`), Engine Guide cards, and Positive/Negative template boxes by adding crisp `html.light` overrides for `text-emerald-100/200`, `text-rose-100/300`, `text-amber-100/200/300/90/400`, `text-indigo-200/300`, `text-fuchsia-200/300`, `text-cyan-200`, `bg-emerald-950/20`, `bg-rose-950/20`, `bg-amber-950/20`, and `bg-teal-950/20`.
+- **Automatic Character Features, Location & Hero Props Consistency (`src/utils/shotConsistency.ts`)**:
+  - Added reusable `buildShotConsistencyClause(shot, audience, shotDivisions)` leveraging `getBibleMatchesForShot()` and `expandAttachedKeywords()`.
+  - Integrated into **`ImageGenStudio.tsx`** (keyframe prompts now automatically inject full character `ageBuild`, `wardrobe`, `visualSignature`, look overrides, location/lighting, and hero prop details instead of just bare character names) and **`VideoStudioView.tsx`** (video `assembledPrompt` now always includes `Consistency (Cast, Location & Props)`).
+- **Always-Visible Scene Props & Keywords Input in Story Studio (`src/components/story/StoryStudioSceneGroupHeader.tsx`)**:
+  - Added an inline **`+ প্রপস / কীওয়ার্ড লিখে Enter...`** input chip inside every Scene Group Header so users can attach custom props, location notes, and continuity keywords directly even without creating Production Bible cards first.
+
+### v1.2.111
+- **GitHub Actions macOS Build Fix (HTTP 410 Gone on `evermeet.cx`)**:
+  - Replaced deprecated `https://evermeet.cx/ffmpeg/getrelease/zip` & `ffprobe/zip` URLs (which permanently return HTTP 410 / `curl: (56)`) in `.github/workflows/release.yml`.
+  - Now downloads architecture-matched static `ffmpeg` & `ffprobe` builds (`arm64` for Apple Silicon / `x64` for Intel) from GitHub Releases (`vanloctech/ffmpeg-macos`) with `--retry 3` and an automatic `brew install ffmpeg` fallback.

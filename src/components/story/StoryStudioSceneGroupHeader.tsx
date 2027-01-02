@@ -343,6 +343,20 @@ export const StoryStudioSceneGroupHeader: React.FC<any> = React.memo(({
                                 )}
                               </select>
                             )}
+                            <input
+                              type="text"
+                              placeholder={language === "bn" ? "+ প্রপস / কীওয়ার্ড লিখে Enter..." : "+ Add prop / keyword & Enter..."}
+                              onKeyDown={(e) => {
+                                if (e.key !== "Enter") return;
+                                e.preventDefault();
+                                const raw = e.currentTarget.value.trim();
+                                if (!raw) return;
+                                const next = Array.from(new Set([...(div?.attachedKeywords || []), raw]));
+                                updateSceneKeywords(group.key, next);
+                                e.currentTarget.value = "";
+                              }}
+                              className="min-w-[165px] rounded-full border border-cyan-500/35 bg-slate-950 px-2.5 py-0.5 text-[10px] text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                            />
                           </div>
                         </div>
                         <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">

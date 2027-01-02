@@ -116,12 +116,32 @@ jobs:
       - name: Bundle built-in FFmpeg & FFprobe (macOS)
         if: matrix.platform == 'macos-latest'
         run: |
-          mkdir -p src-tauri/binaries
-          curl -fsSL "https://evermeet.cx/ffmpeg/getrelease/zip" -o /tmp/ffmpeg.zip
-          curl -fsSL "https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip" -o /tmp/ffprobe.zip
-          unzip -o /tmp/ffmpeg.zip -d src-tauri/binaries/
-          unzip -o /tmp/ffprobe.zip -d src-tauri/binaries/
+          set -e
+          mkdir -p src-tauri/binaries /tmp/ff-mac
+          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
+            FF_ARCH="arm64"
+          else
+            FF_ARCH="x64"
+          fi
+          URL="https://github.com/vanloctech/ffmpeg-macos/releases/latest/download/ffmpeg-macos-${FF_ARCH}.tar.gz"
+          echo "Downloading macOS (${FF_ARCH}) static FFmpeg & FFprobe from GitHub Releases..."
+          if curl -fsSL --retry 3 --retry-delay 2 "$URL" -o /tmp/ffmpeg-mac.tar.gz; then
+            tar -xzf /tmp/ffmpeg-mac.tar.gz -C /tmp/ff-mac
+            FF_BIN="$(find /tmp/ff-mac -type f -name ffmpeg | head -n 1)"
+            FP_BIN="$(find /tmp/ff-mac -type f -name ffprobe | head -n 1)"
+            if [ -n "$FF_BIN" ] && [ -n "$FP_BIN" ]; then
+              cp "$FF_BIN" src-tauri/binaries/ffmpeg
+              cp "$FP_BIN" src-tauri/binaries/ffprobe
+            fi
+          fi
+          if [ ! -f src-tauri/binaries/ffmpeg ] || [ ! -f src-tauri/binaries/ffprobe ]; then
+            echo "Fallback: installing ffmpeg via Homebrew..."
+            brew install ffmpeg
+            cp "$(command -v ffmpeg)" src-tauri/binaries/ffmpeg
+            cp "$(command -v ffprobe)" src-tauri/binaries/ffprobe
+          fi
           chmod +x src-tauri/binaries/ffmpeg src-tauri/binaries/ffprobe
+          ls -lh src-tauri/binaries/ffmpeg src-tauri/binaries/ffprobe
 
       - name: Bundle built-in FFmpeg & FFprobe (Linux)
         if: matrix.platform == 'ubuntu-22.04'

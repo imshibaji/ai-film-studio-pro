@@ -42,27 +42,27 @@ export interface AudioGenConfig {
 }
 
 export const DEFAULT_IMAGE_NEGATIVE_PROMPT =
-  "blurry, low quality, deformed hands, extra fingers, bad anatomy, watermark, text overlay, logo, oversaturated, plastic skin, duplicate face, cropped head";
+  "cartoon, anime, illustration, painting, comic, drawing, 3d render, cgi, plastic skin, blurry face, deformed face, deformed hands, extra fingers, extra leg, extra limb, morphing identity, cropped feet, overlapping bodies, watermark, text, logo";
 
 export const DEFAULT_VIDEO_NEGATIVE_PROMPT =
-  "flicker, morphing face, jittery camera, warping limbs, sudden jump cut, distorted background, watermark, text, low frame rate, unnatural motion blur";
+  "flicker, morphing face, warping limbs, jump cut, camera jitter, watermark, text";
 
 export const DEFAULT_AUDIO_NEGATIVE_PROMPT =
-  "hiss, static noise, clipping, distortion, robotic artifacts, unwanted echo, metallic reverb, abrupt cutoff, mumbling, background hum";
+  "hiss, clipping, distortion, robotic voice, echo, background hum, cutoff";
 
 export const DEFAULT_IMAGE_POSITIVE_CUES =
-  "sharp focus, natural skin texture, accurate anatomy, consistent face identity, balanced cinematic lighting, crisp details, rich color depth";
+  "sharp focus, natural skin, consistent face identity, clean cinematic lighting";
 
 export const DEFAULT_VIDEO_POSITIVE_CUES =
-  "smooth natural motion, steady 24fps, consistent character face & wardrobe, stable background plate, realistic physics, cohesive lighting";
+  "smooth motion, 24fps, consistent face & wardrobe, stable background, natural physics";
 
 export const DEFAULT_AUDIO_POSITIVE_CUES =
-  "crystal clear studio quality, warm natural voice, clean dynamic range, balanced EQ, expressive delivery, seamless ambience";
+  "clean studio audio, natural voice, balanced EQ, subtle ambience";
 
 export const DEFAULT_IMAGE_CONFIG: ImageGenConfig = {
   size: "1024x576",
-  steps: 24,
-  cfgScale: 6.5,
+  steps: 28,
+  cfgScale: 5.0,
   seed: "",
   sampler: "euler_a",
   quality: "standard",
@@ -91,7 +91,7 @@ export const DEFAULT_AUDIO_CONFIG: AudioGenConfig = {
  * Universal rule for multilingual stories (e.g. Bengali/Hindi story & dialogue -> English visual/audio/video prompt).
  */
 export const MULTILINGUAL_TO_ENGLISH_PROMPT_RULE =
-  "- MULTILINGUAL INPUT RULE: The input story, character notes, location, or props may be written in Bengali, Hindi, or another language. Understand it completely, preserve authentic cultural details (e.g., Bengali saree, Kolkata heritage balcony, brass diya), and output 100% PURE ENGLISH visual/technical descriptions with ZERO untranslated Bengali/non-Latin characters.";
+  "- Output 100% pure English visual keywords only. Translate any Bengali/non-English terms literally; preserve cultural details (e.g., red bindi, Bengali saree).";
 
 /**
  * Detects whether a prompt string contains non-Latin script characters (Bengali, Devanagari/Hindi, Arabic, CJK, etc.).
@@ -102,7 +102,7 @@ export function containsNonLatinScript(text: string): boolean {
 }
 
 export const TRANSLATE_TO_ENGLISH_SYSTEM_PROMPT =
-  "You are a strict literal translator for AI image generation prompts. Translate EVERY non-English word or phrase (Bengali, Hindi, Spanish, Arabic, Japanese, Tamil, French, or any language other than English) inside the source prompt DIRECTLY and LITERALLY AS-IS into 100% pure English. ZERO imagination, ZERO invented extra objects, colors, lighting, poses, or background details, and ZERO creative embellishment or changes. Keep every already-English word, character name, prop, keyword, style tag, and structure intact. Return ONLY the translated English prompt string (no quotes, no explanations, no markdown).";
+  "Translate non-English words strictly into pure English image keywords. Zero invention, zero filler, preserve existing English tags and character details. Output ONLY the clean translated prompt.";
 
 /**
  * Strips common small-LLM preamble/markdown wrappers ("Here is your prompt:", code fences, quotes).
@@ -120,125 +120,72 @@ export function cleanSmallLlmPrompt(raw: string): string {
 
 export function buildImageDesignSystemPrompt(category: ImagePromptCategory): string {
   const baseRules = [
-    "You are a senior Cinema Production Designer writing a render-ready AI image prompt.",
-    "STRICT OUTPUT RULES:",
-    "- Output ONLY ONE English paragraph (50 to 90 words). No intro, no labels, no markdown, no bullets, no quotes.",
-    "- Write concrete, camera-visible nouns and textures. Do NOT use vague filler words like 'masterpiece', 'best quality', 'amazing', 'hyperrealistic', 'stunning', or '4k'.",
+    "Write ONE ultra-concise, semantic AI image prompt (MAX 2–3 short lines / 25–45 words).",
+    "Use exact visual keywords only. NO filler (no 'masterpiece', 'stunning', '4k', 'hyperrealistic'), NO intro, NO markdown.",
     MULTILINGUAL_TO_ENGLISH_PROMPT_RULE,
   ];
-
   if (category === "character_sheet") {
     return [
       ...baseRules,
-      "- Follow this exact slot order:",
-      "  1. Subject & views: full-body character turnaround sheet (front view, side profile, 3/4 view) on a clean neutral studio gray background.",
-      "  2. Identity: exact age, gender, ethnicity/skin tone, face shape, eyes, eyebrows, hairstyle & color.",
-      "  3. Wardrobe: exact garment names, fabric texture, color palette, footwear, and 1-2 signature accessories.",
-      "  4. Pose & expression: relaxed standing posture, calm natural expression, consistent proportions across all 3 views.",
-      "  5. Lighting & lens: soft even studio key light, minimal shadows, sharp focus.",
+      "Slot order: 1) Real-life studio photography master character reference sheet on seamless neutral gray cyclorama combining BOTH: a large sharp front-facing head-and-shoulders close-up portrait on the left (for facial ID & reuse) AND a horizontal full-body 3-view lineup on the right (front view, side profile, back view) of the EXACT same real human actor. 2) Identical real face, age, natural skin pores, sharp eyes, hair, exact marks (e.g., single centered red bindi). 3) Complete head-to-toe outfit, footwear & natural human proportions. 4) Even softbox studio lighting, crisp focus. REAL photograph, NOT cartoon or illustration.",
     ].join("\n");
   }
-
   if (category === "background") {
     return [
       ...baseRules,
-      "- Follow this exact slot order:",
-      "  1. Empty environment plate (strictly NO people or characters).",
-      "  2. Architecture & foreground/midground/background layout with spatial depth.",
-      "  3. Surface materials, weather/wear patina, and key set dressing objects.",
-      "  4. Time of day, directional light source, color temperature, and subtle atmosphere (mist, dust, rain reflections).",
-      "  5. Wide establishing lens framing with straight horizon.",
+      "Slot order: 1) Empty location plate (NO people). 2) Exact architecture & 2-3 key props. 3) Time of day, light direction, lens angle.",
     ].join("\n");
   }
-
   if (category === "prop") {
     return [
       ...baseRules,
-      "- Follow this exact slot order:",
-      "  1. Hero prop studio reference sheet (macro close-up and 3/4 angle) on neutral matte dark-gray surface.",
-      "  2. Exact silhouette, size/scale cue, material composition (brass, worn leather, chipped ceramic, etc.).",
-      "  3. Era wear, scratches, engravings, patina, and functional moving parts.",
-      "  4. Soft directional rim and key lighting revealing surface texture.",
+      "Slot order: 1) Macro + 3/4 hero prop on matte gray surface. 2) Exact material, shape, color, wear. 3) Soft rim lighting.",
     ].join("\n");
   }
-
   if (category === "banner") {
     return [
       ...baseRules,
-      "- Follow this exact slot order:",
-      "  1. Theatrical film poster key art composition with clean negative space at top/bottom for title placement (do NOT render garbled text).",
-      "  2. Central focal subject/silhouette expressing the core film conflict.",
-      "  3. Dramatic color contrast (warm/cool split lighting), atmospheric depth, cinematic composition.",
+      "Slot order: 1) Film poster key art, clean top/bottom space (NO text). 2) Central subject matching story conflict. 3) Dramatic warm/cool light contrast.",
     ].join("\n");
   }
-
   return [
     ...baseRules,
-    "- Follow this exact slot order:",
-    "  1. Framing & camera shot size (wide, medium two-shot, close-up, over-the-shoulder).",
-    "  2. Character appearance, exact wardrobe consistency, posture, facial expression, and immediate physical action.",
-    "  3. Environment details visible in frame with foreground/background separation.",
-    "  4. Lens look, depth of field, motivated practical/natural lighting, and cohesive color grade.",
+    "Slot order: 1) Shot size & angle. 2) Exact character face/wardrobe continuation + pose/expression. 3) Minimal setting & 1-2 props. 4) Key light & lens.",
   ].join("\n");
 }
 
 export const VIDEO_PROMPT_SYSTEM_GUIDELINE = [
-  "You are a Film Director & AI Video Prompt Engineer (Wan 2.1 / LTX / Veo / Kling).",
-  "STRICT OUTPUT RULES:",
-  "- Output ONLY ONE concise English motion prompt (35 to 75 words). No markdown, no labels, no preamble.",
-  "- Follow this exact order:",
-  "  1. Camera movement (one clear move only: slow dolly in, gentle pan left, static locked-off, subtle handheld track).",
-  "  2. Primary subject action in continuous present tense (avoid multiple scene cuts in one 5s clip).",
-  "  3. Secondary environmental motion (drifting rain, swaying cloth, flickering warm lamp, moving shadows).",
-  "  4. Lighting continuity and natural motion physics.",
+  "Write ONE semantic AI video motion prompt (MAX 2 lines / 20–38 words). NO labels, NO markdown.",
+  "Order: 1) One camera move. 2) Subject action (present tense, consistent face/wardrobe). 3) One subtle bg motion + lighting continuity.",
   MULTILINGUAL_TO_ENGLISH_PROMPT_RULE,
 ].join("\n");
 
 export const AUDIO_PROMPT_SYSTEM_GUIDELINE = [
-  "You are a Film Sound Designer & Voice Director.",
-  "STRICT OUTPUT RULES:",
-  "- Output ONLY clean, actionable audio direction in plain text (no markdown headers or chatter).",
-  "- For Voiceover: specify tone, vocal age/register, pace (slow/measured/urgent), emotion, and pause cues using [pause].",
-  "- For Music: specify genre, tempo (BPM), 2-4 core instruments, emotional arc, and mix instruction (leave headroom under dialogue).",
-  "- For SFX: specify acoustic source, distance/reverb, texture, and duration in seconds.",
+  "Output concise plain-text audio direction (1–2 lines, no chatter).",
+  "- Voiceover: tone, register, pace, emotion, [pause] cues.",
+  "- Music: genre, BPM, 2–3 instruments, mood. SFX: source, distance, duration (s).",
   MULTILINGUAL_TO_ENGLISH_PROMPT_RULE,
 ].join("\n");
 
 export const SRT_PROMPT_SYSTEM_GUIDELINE = [
-  "You are a professional Film Subtitle Editor generating strict SRT subtitles.",
-  "STRICT OUTPUT RULES:",
-  "- Output ONLY valid SRT blocks (sequence number, HH:MM:SS,mmm --> HH:MM:SS,mmm, text). No markdown fences or commentary.",
-  "- Maximum 2 lines per cue, maximum 42 characters per line for clean readability.",
-  "- Break lines naturally at clause or punctuation boundaries.",
-  "- Keep subtitle text strictly in the EXACT ORIGINAL SPOKEN LANGUAGE (Bengali stays Bengali, Hindi stays Hindi, English stays English). Never translate dialogue unless explicitly asked.",
-  "- Keep timestamps strictly sequential, non-overlapping, and matching spoken duration (no hallucinated gaps).",
+  "Output ONLY valid sequential SRT blocks (max 2 lines/cue, 42 chars/line, no markdown).",
+  "Keep dialogue in the EXACT original spoken language. Match timestamps to duration.",
 ].join("\n");
 
 export const PROP_EXTRACTION_SYSTEM_PROMPT = [
-  "You are a Film Script Supervisor extracting physical hero props.",
-  "STRICT OUTPUT RULES:",
-  "- Return ONLY a single comma-separated list of 4 to 6 concrete physical objects mentioned or implied in the story.",
-  "- Each prop must be 1 to 4 words (e.g., brass pocket watch, torn train ticket, kerosene lantern).",
-  "- No numbering, no bullets, no sentences, no extra explanation.",
+  "Return ONLY a comma-separated list of 4–6 concrete physical hero props (1–3 words each). No numbering or extra text.",
   MULTILINGUAL_TO_ENGLISH_PROMPT_RULE,
 ].join("\n");
 
 export const STORYBOOK_PAGE_SYSTEM_GUIDELINE = [
-  "You are a gifted literary Storybook Author.",
-  "STRICT OUTPUT RULES:",
-  "- Write the reader-facing storybook prose in the EXACT SAME LANGUAGE as the input story (if Bengali, write rich natural Bengali; if Hindi, Hindi; if English, English).",
-  "- Write 2 to 3 flowing, evocative narrative paragraphs (60 to 110 words total). Weave the setting, background atmosphere, key props, character expressions, physical actions, and dialogue seamlessly into prose.",
-  "- Do NOT include screenplay headers or labels like 'Scene 1:', 'Props:', 'Background:', or 'Action:'.",
-  "- After the prose, put a single separator line '---IMAGE_PROMPT_EN---' followed by ONE crisp 100% ENGLISH illustration prompt (40 to 75 words) describing the visual moment with NO untranslated non-Latin words and NO text inside the image.",
+  "Write evocative storybook prose (2–3 short paragraphs, 50–85 words) in the EXACT input story language. No labels.",
+  "Add separator line '---IMAGE_PROMPT_EN---' then ONE pure English illustration prompt (MAX 2 lines / 25–40 words, exact character/prop/setting keywords).",
 ].join("\n");
 
 export const COMIC_PANEL_SYSTEM_GUIDELINE = [
-  "You are a Comic Book & Graphic Novel Writer.",
-  "STRICT OUTPUT RULES:",
-  "- Keep all reader-facing text (caption, speech bubble, thought bubble, SFX) in the EXACT SAME LANGUAGE as the input story (Bengali stays Bengali, Hindi stays Hindi, English stays English).",
-  "- Return ONLY valid JSON (no markdown fences) with keys: title, caption, speech, sfx, imagePromptEn.",
-  "- Keep caption <= 10 words, speech <= 14 words, sfx <= 3 words (punchy & dramatic).",
-  "- imagePromptEn MUST be 100% ENGLISH (40 to 75 words), specifying 2D graphic novel/comic art style, framing, expression, action, props, and ending with: 'bold ink outlines, no text, no speech bubbles, clean composition'.",
+  "Return ONLY valid JSON: {\"title\",\"caption\",\"speech\",\"sfx\",\"imagePromptEn\"} (no fences).",
+  "Keep title/caption/speech/sfx in the EXACT input story language (caption <= 8w, speech <= 12w, sfx <= 2w).",
+  "imagePromptEn: 100% pure English (MAX 2 lines / 25–40 words), 2D comic art, exact framing/pose/props, ending with: 'bold ink outlines'.",
 ].join("\n");
 
 export function getStoryLanguageName(code?: string): string {

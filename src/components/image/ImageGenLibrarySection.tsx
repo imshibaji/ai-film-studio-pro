@@ -1,7 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { Trash2, FolderOpen, Lock } from "lucide-react";
+import { deleteDiskPath, isTauriRuntime, ProjectTreeNode } from "../../utils/tauri";
+import { WorkspaceDeleteModal } from "../workspace/WorkspaceDeleteModal";
 
 export const ImageGenLibrarySection: React.FC<any> = ({
+  activeProjectPath,
   assets,
   bn,
   copiedId,
@@ -13,6 +16,71 @@ export const ImageGenLibrarySection: React.FC<any> = ({
   setFolderFilter,
   visibleAssets,
 }) => {
+  const [pendingAsset, setPendingAsset] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const buildDeleteTargets = (asset: any): string[] => {
+    const targets = new Set<string>();
+    const root = typeof activeProjectPath === "string" ? activeProjectPath.replace(/[\\/]+$/, "") : "";
+    const sep = root.includes("\\") ? "\\" : "/";
+    const join = (rel: string) => `${root}${sep}${rel.replace(/^[\\/]+/, "").replace(/\//g, sep)}`;
+
+    if (typeof asset.imageFilePath === "string" && asset.imageFilePath.trim()) {
+      targets.add(asset.imageFilePath.trim());
+    }
+    if (root && typeof asset.mediaRelativePath === "string" && asset.mediaRelativePath.trim()) {
+      targets.add(join(asset.mediaRelativePath));
+    }
+    if (root && typeof asset.folderPath === "string" && typeof asset.savedFileName === "string" && asset.savedFileName.trim()) {
+      const folder = asset.folderPath.replace(/\/+$/, "");
+      const promptName = asset.savedFileName.trim();
+      targets.add(join(`${folder}/${promptName}`));
+      const base = promptName.replace(/\.prompt\.txt$/i, "").replace(/\.[a-z0-9]{2,5}$/i, "");
+      if (base) {
+        [".png", ".jpg", ".jpeg", ".webp", ".gif"].forEach((ext) => targets.add(join(`${folder}/${base}${ext}`)));
+      }
+    }
+    return Array.from(targets);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingAsset) return;
+    setDeleting(true);
+    try {
+      if (isTauriRuntime() && activeProjectPath?.trim()) {
+        const targets = buildDeleteTargets(pendingAsset);
+        for (const target of targets) {
+          try {
+            await deleteDiskPath(target);
+          } catch {
+            // Companion file may not exist (e.g. prompt-only asset or different extension)
+          }
+        }
+      }
+      onChangeAssets(assets.filter((a: any) => a.id !== pendingAsset.id));
+    } finally {
+      setDeleting(false);
+      setPendingAsset(null);
+    }
+  };
+
+  const pendingNode: ProjectTreeNode | null = pendingAsset
+    ? (() => {
+        const relPath = `${(pendingAsset.folderPath || "03_images/").replace(/\/+$/, "")}/${pendingAsset.savedFileName || pendingAsset.id}`;
+        return {
+          name: pendingAsset.savedFileName
+            ? `${pendingAsset.savedFileName.replace(/\.prompt\.txt$/i, "")} (+ image & .prompt.txt)`
+            : String(pendingAsset.headline || pendingAsset.id),
+          path: relPath,
+          rel_path: relPath,
+          is_dir: false,
+          size_bytes: 0,
+          ext: "png",
+          children: [],
+        };
+      })()
+    : null;
+
   return (
     <>
       {/* Saved Design & Frame Library */}
@@ -121,7 +189,7 @@ export const ImageGenLibrarySection: React.FC<any> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onChangeAssets(assets.filter((a: any) => a.id !== asset.id))}
+                        onClick={() => setPendingAsset(asset)}
                         className="rounded border border-rose-500/30 p-0.5 text-rose-400 hover:bg-rose-500/15"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -134,6 +202,13 @@ export const ImageGenLibrarySection: React.FC<any> = ({
           </div>
         )}
       </div>
+      <WorkspaceDeleteModal
+        node={pendingNode}
+        language={bn ? "bn" : "en"}
+        deleting={deleting}
+        onCancel={() => { if (!deleting) setPendingAsset(null); }}
+        onConfirm={() => { void handleConfirmDelete(); }}
+      />
     </>
   );
 };

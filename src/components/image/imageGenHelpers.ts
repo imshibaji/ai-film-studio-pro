@@ -56,7 +56,7 @@ export const CAMERA_OPTIONS = [
   "24mm Wide Establishing",
   "85mm Shallow DOF",
   "Macro Detail Lens",
-  "Orthographic Turnaround",
+  "85mm Portrait Close-Up",
 ];
 
 export const IDENTITY_LOCK_NEGATIVE_GUARD =
@@ -134,7 +134,7 @@ export function buildCharacterLookPrompt(
           .filter(Boolean)
           .join(". ")
       : "";
-    return `Character Design Turnaround Sheet for "${characterName}" from "${title}" (${genre}).${sheetDetails ? ` ${sheetDetails}.` : ""} Full-body front view, side profile, 3/4 view, and 3 facial expressions on clean neutral studio background. Consistent face structure, hairstyle, age, wardrobe silhouette, and fabric textures.`;
+    return `Real-life studio photography master character reference sheet of ${characterName} (${genre}).${sheetDetails ? ` ${sheetDetails}.` : ""} Seamless neutral gray studio cyclorama combining BOTH: a large crisp front-facing head-and-shoulders close-up portrait on the left (for face identification & reuse) AND a horizontal full-body 3-view lineup on the right (front view, side profile view, and back view) of the exact same real human actor. Head-to-toe framing including outfit and footwear, natural human proportions, realistic skin pores, sharp focused eyes, exact hair and marks consistent across every view, even softbox studio lighting.`;
   }
 
   const identityParts = card
@@ -158,7 +158,7 @@ export function buildCharacterLookPrompt(
     .filter(Boolean)
     .join(". ");
 
-  return `KEEP EXACT SAME PERSON AND FACIAL IDENTITY for "${characterName}" as the locked base reference image: exact same face shape, eyes, nose, lips, jawline, eyebrows, skin tone, hair texture, and age. Film: "${title}" (${genre}).${identityParts ? ` ${identityParts}.` : ""} ${lookParts ? `${lookParts}. ` : ""}Full-body front view, side profile, 3/4 view, and 3 facial expressions on clean neutral studio background. ONLY change wardrobe, styling, props, and pose — DO NOT change the face or identity.`;
+  return `Real-life studio photography master character reference sheet — KEEP EXACT SAME REAL HUMAN IDENTITY for "${characterName}" as the locked base reference image: exact same face shape, eyes, nose, lips, jawline, eyebrows, skin tone, hair texture, and age. Film: "${title}" (${genre}).${identityParts ? ` ${identityParts}.` : ""} ${lookParts ? `${lookParts}. ` : ""}Seamless neutral gray studio cyclorama combining BOTH: a large crisp front-facing head-and-shoulders close-up portrait on the left (for face identification & reuse) AND a horizontal full-body 3-view lineup on the right (front view, side profile view, and back view), head-to-toe including footwear, natural human proportions, even softbox studio lighting. ONLY change wardrobe, styling, props, and pose — DO NOT change the face or identity.`;
 }
 
 export function parseCharacters(audience: AudienceProfile, scenes: StoryScene[]): string[] {

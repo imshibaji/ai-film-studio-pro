@@ -13,7 +13,18 @@ import {
   runFfmpegScript,
 } from "./tauri";
 
-export function findBestLlmProvider(providers: ApiProviderConfig[]): ApiProviderConfig | null {
+export function findBestLlmProvider(
+  providers: ApiProviderConfig[],
+  preferredProviderId?: string,
+  preferredModelId?: string
+): ApiProviderConfig | null {
+  if (preferredProviderId) {
+    const picked = providers.find((p) => p.id === preferredProviderId && p.enabled);
+    if (picked) {
+      const m = (preferredModelId || picked.model || "").trim();
+      if (m) return { ...picked, model: m };
+    }
+  }
   const enabled = providers.filter((p) => p.enabled && p.model?.trim());
   const llmPool = enabled.filter((p) => p.category === "llm");
   const pool = llmPool.length > 0 ? llmPool : enabled;
@@ -146,9 +157,11 @@ export async function analyzeReferenceItem(
   item: ReferenceItem,
   providers: ApiProviderConfig[],
   onStatus?: (msg: string) => void,
-  directLiteralMode = true
+  directLiteralMode = true,
+  preferredProviderId?: string,
+  preferredModelId?: string
 ): Promise<ReferenceAnalysis> {
-  const provider = findBestLlmProvider(providers);
+  const provider = findBestLlmProvider(providers, preferredProviderId, preferredModelId);
   if (!provider) {
     throw new Error("No active LLM provider found in API Hub. Enable an LLM provider first.");
   }
@@ -394,13 +407,15 @@ export async function generateConceptFromReferences(
   items: ReferenceItem[],
   providers: ApiProviderConfig[],
   language: "en" | "bn",
-  onStatus?: (msg: string) => void
+  onStatus?: (msg: string) => void,
+  preferredProviderId?: string,
+  preferredModelId?: string
 ): Promise<FilmConceptFromRefs> {
   const active = items.filter((i) => i.enabled);
   if (active.length === 0) {
     throw new Error("Add and enable at least one reference before generating a concept.");
   }
-  const provider = findBestLlmProvider(providers);
+  const provider = findBestLlmProvider(providers, preferredProviderId, preferredModelId);
   if (!provider) {
     throw new Error("No active LLM provider found in API Hub.");
   }

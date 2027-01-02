@@ -116,6 +116,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Wallet,
     },
     {
+      id: "prompts",
+      label: language === "bn" ? "How to Write Prompts" : "How to Write Prompts",
+      desc: language === "bn" ? "A–Z গাইড (বাংলা · হিন্দি · EN)" : "A–Z guide (EN · BN · HI)",
+      icon: BookOpen,
+    },
+    {
       id: "settings",
       label: dict.navSettings,
       desc: dict.navSettingsDesc,

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePersistedState } from "../hooks/usePersistedState";
 import { expandInlineKeywordTokens } from "../utils/storyboard";
+import { buildShotConsistencyClause } from "../utils/shotConsistency";
 import {
   Clapperboard,
   Film,
@@ -412,6 +413,10 @@ export const VideoStudioView: React.FC<VideoStudioViewProps> = ({
     }
     if (motionPrompt.trim()) {
       parts.push(`Action & Motion: ${motionPrompt.trim()}.`);
+    }
+    const consistencyClause = buildShotConsistencyClause(selectedScene, audience);
+    if (consistencyClause) {
+      parts.push(`Consistency (Cast, Location & Props): ${consistencyClause}.`);
     }
     if (selectedScene?.dialogues && selectedScene.dialogues.length > 0) {
       const dlgSummary = selectedScene.dialogues

@@ -10,7 +10,9 @@ import { VideoEditorView } from "./VideoEditorView";
 import { ApiHubView } from "./ApiHubView";
 import { CostTrackerView } from "./CostTrackerView";
 import { SettingsView } from "./SettingsView";
+import { PromptGuideView } from "./PromptGuideView";
 import { ActiveModelBanner } from "./ActiveModelBanner";
+import { SectionClearResetButton } from "./common/SectionClearResetButton";
 import { ReferenceAnalyzerView } from "./references/ReferenceAnalyzerView";
 import { ReferenceAttachBar } from "./references/ReferenceAttachBar";
 import { StudioTab } from "../types/studio";
@@ -77,10 +79,15 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
     triggerManualSaveAll,
   } = props;
 
+  const [resetNonce, setResetNonce] = React.useState(0);
+  const projectKey = activeProjectPath || activeProjectName || "default";
+  const sectionKey = `${projectKey}::${resetNonce}`;
+
   return (
         <main ref={mainScrollRef} onScroll={handleMainScroll} className={activeTab === "projects" ? `flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden p-0 ${terminalOpen ? "pb-72" : ""}` : `h-full min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 pb-20 sm:px-6 sm:py-6 lg:px-8 lg:pb-6 ${terminalOpen ? "pb-80 lg:pb-80" : ""}`}>
           {activeTab === "references" && (
             <ReferenceAnalyzerView
+              key={projectKey}
               language={language}
               activeProjectPath={activeProjectPath}
               activeProjectName={activeProjectName}
@@ -106,6 +113,7 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
 
           {activeTab === "audience" && (
             <AudienceFlowView
+              key={projectKey}
               providers={providers}
               profile={audience}
               shotDivisions={shotDivisions}
@@ -129,6 +137,7 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               onOpenApiHub={() => setActiveTab("api")}
             />
             <StoryStudioView
+              key={projectKey}
               scenes={orderedScenes}
               shotDivisions={shotDivisions}
               onChangeShotDivisions={setShotDivisions}
@@ -159,7 +168,16 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               scenesCount={scenes.length}
               onReloadScenes={handleReloadLatestScenes}
             />
+            <SectionClearResetButton
+              language={language}
+              sectionLabel="Image Generation"
+              sectionLabelBn="ইমেজ জেনারেশন"
+              folderName="03_images"
+              activeProjectPath={activeProjectPath}
+              onAfterReset={() => { setAdAssets([]); setResetNonce((n) => n + 1); }}
+            />
             <ImageGenStudio
+              key={sectionKey}
               assets={adAssets}
               onChangeAssets={setAdAssets}
               audience={audience}
@@ -185,7 +203,17 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               scenesCount={scenes.length}
               onReloadScenes={handleReloadLatestScenes}
             />
+            <SectionClearResetButton
+              language={language}
+              sectionLabel="Audio Studio"
+              sectionLabelBn="অডিও স্টুডিও"
+              folderName="04_audio"
+              activeProjectPath={activeProjectPath}
+              localStorageKeys={["afas_aud_shot_filter_v1", "afas_aud_scene_id_v1"]}
+              onAfterReset={() => { setResetNonce((n) => n + 1); }}
+            />
             <AudioStudioView
+              key={sectionKey}
               scenes={orderedScenes}
               audience={audience}
               providers={providers}
@@ -209,7 +237,17 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               scenesCount={scenes.length}
               onReloadScenes={handleReloadLatestScenes}
             />
+            <SectionClearResetButton
+              language={language}
+              sectionLabel="Video Studio"
+              sectionLabelBn="ভিডিও স্টুডিও"
+              folderName="05_video_clips"
+              activeProjectPath={activeProjectPath}
+              localStorageKeys={["afas_vid_shot_num_v1", "afas_vid_scene_id_v1"]}
+              onAfterReset={() => { setResetNonce((n) => n + 1); }}
+            />
             <VideoStudioView
+              key={sectionKey}
               scenes={orderedScenes}
               audience={audience}
               keyframeAssets={adAssets}
@@ -233,7 +271,17 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               scenesCount={scenes.length}
               onReloadScenes={handleReloadLatestScenes}
             />
+            <SectionClearResetButton
+              language={language}
+              sectionLabel="Book Publishers"
+              sectionLabelBn="বুক পাবলিশার্স"
+              folderName="06_storybook_flipbook"
+              activeProjectPath={activeProjectPath}
+              localStorageKeys={["afas_book_translations_v1", "afas_prompt_translations_v1", "afas_comic_translations_v1", "afas_bp_book_list_scroll_v1", "afas_bp_comic_list_scroll_v1"]}
+              onAfterReset={() => { setCartoonScenes([]); setComicPanels([]); setResetNonce((n) => n + 1); }}
+            />
             <BookPublishers
+              key={sectionKey}
               cartoonScenes={cartoonScenes}
               onChangeCartoonScenes={setCartoonScenes}
               comicPanels={comicPanels}
@@ -261,6 +309,7 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
               onReloadScenes={handleReloadLatestScenes}
             />
             <VideoEditorView
+              key={projectKey}
               clips={timelineClips}
               onChangeClips={setTimelineClips}
               adAssets={adAssets}
@@ -291,12 +340,16 @@ export const AppWorkspaceRouter: React.FC<AppWorkspaceRouterProps> = (props) => 
             />
           )}
 
+          {activeTab === "prompts" && (
+            <PromptGuideView language={language} />
+          )}
+
           {activeTab === "settings" && (
             <SettingsView
               language={language}
               currency={currency}
               theme={theme}
-              appVersion="1.2.19"
+              appVersion="1.2.111"
               activeProjectName={activeProjectName}
               activeProjectPath={activeProjectPath}
               autoSaveEnabled={autoSaveEnabled}

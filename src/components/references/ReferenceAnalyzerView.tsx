@@ -142,24 +142,34 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
     setStatusMsg(bn ? "সিন্থেসাইজড কনসেপ্ট ড্রাফট ক্লিন করা হয়েছে (Undo করে ফেরানো যাবে)।" : "Cleared synthesized concept draft (Undo to restore).");
   };
   const [directLiteralMode, setDirectLiteralMode] = usePersistedState<boolean>("afas_ref_direct_literal_mode_v1", true);
+  const [llmProvId, setLlmProvId] = usePersistedState<string>("afas_ref_llm_prov_v1", "");
+  const [llmModelId, setLlmModelId] = usePersistedState<string>("afas_ref_llm_model_v1", "");
   const [copiedBlock, setCopiedBlock] = useState(false);
+  const [loadingProject, setLoadingProject] = useState(false);
 
-  // Load index & cached concept when project changes
+  // Strictly reset & reload references/concept from disk whenever the active project changes
   useEffect(() => {
-    let mounted = true;
-    loadReferencesIndex(activeProjectPath).then((idx) => {
-      if (!mounted) return;
-      setItems(idx.items || []);
-      if (!selectedId && idx.items.length > 0) {
-        setSelectedId(idx.items[0].id);
-      }
-    });
-    loadConceptFromRefs(activeProjectPath).then((c) => {
-      if (mounted) setConcept(c);
-    });
-    return () => {
-      mounted = false;
-    };
+    let cancelled = false;
+    setLoadingProject(true);
+    setItems([]);
+    setConcept(null);
+    setStatusMsg("");
+    setErrorMsg("");
+    setRefPast([]);
+    setRefFuture([]);
+    Promise.all([loadReferencesIndex(activeProjectPath), loadConceptFromRefs(activeProjectPath)])
+      .then(([idx, c]) => {
+        if (cancelled) return;
+        const nextItems = Array.isArray(idx?.items) ? idx.items : [];
+        setItems(nextItems);
+        setConcept(c || null);
+        setSelectedId((prev) => (prev && nextItems.some((x) => x.id === prev) ? prev : nextItems[0]?.id || null));
+        window.dispatchEvent(new Event("afas_references_updated"));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProject(false);
+      });
+    return () => { cancelled = true; };
   }, [activeProjectPath]);
 
   const persistItems = async (next: ReferenceItem[]) => {
@@ -610,7 +620,7 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
     setErrorMsg("");
     try {
       pushRefHistory(items, concept);
-      const analysis = await analyzeReferenceItem(selectedItem, providers, setStatusMsg, directLiteralMode);
+      const analysis = await analyzeReferenceItem(selectedItem, providers, setStatusMsg, directLiteralMode, llmProvId || undefined, llmModelId || undefined);
       const updated = { ...selectedItem, analysis, updatedAt: new Date().toISOString() };
       const next = items.map((i) => (i.id === selectedItem.id ? updated : i));
       await persistItems(next);
@@ -635,7 +645,7 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
     let current = [...items];
     try {
       for (const target of targets) {
-        const analysis = await analyzeReferenceItem(target, providers, setStatusMsg, directLiteralMode);
+        const analysis = await analyzeReferenceItem(target, providers, setStatusMsg, directLiteralMode, llmProvId || undefined, llmModelId || undefined);
         const updated = { ...target, analysis, updatedAt: new Date().toISOString() };
         current = current.map((i) => (i.id === target.id ? updated : i));
         await persistItems(current);
@@ -653,7 +663,7 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
     setGeneratingConcept(true);
     setErrorMsg("");
     try {
-      const synthesized = await generateConceptFromReferences(items, providers, language, setStatusMsg);
+      const synthesized = await generateConceptFromReferences(items, providers, language, setStatusMsg, llmProvId || undefined, llmModelId || undefined);
       setConcept(synthesized);
       await saveConceptFromRefs(synthesized, activeProjectPath);
       markConceptDraftPending(activeProjectPath);
@@ -816,6 +826,11 @@ export const ReferenceAnalyzerView: React.FC<ReferenceAnalyzerViewProps> = ({
             language={language}
             item={selectedItem}
             analyzing={analyzing}
+            providers={providers}
+            selectedProviderId={llmProvId}
+            selectedModelId={llmModelId}
+            onSelectProviderId={setLlmProvId}
+            onSelectModelId={setLlmModelId}
             directLiteralMode={directLiteralMode}
             onToggleDirectLiteralMode={setDirectLiteralMode}
             onUpdateItem={handleUpdateSelected}

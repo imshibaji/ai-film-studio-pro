@@ -84,7 +84,7 @@ export const ReferenceStudioBriefsTab: React.FC<ReferenceStudioBriefsTabProps> =
                 <button
                   type="button"
                   onClick={() =>
-                    onCopy("brief_img", `${imgPrompt}\nStyle: ${imgStyle}\nLighting: ${imgLight}\nCamera: ${imgCam}\nNegative: ${imgNeg}`)
+                    onCopy("brief_img", [imgPrompt, imgStyle, imgLight, imgCam].filter(Boolean).join(", "))
                   }
                   className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[9.5px] text-slate-200 hover:border-teal-500/50"
                 >

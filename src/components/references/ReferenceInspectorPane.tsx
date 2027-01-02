@@ -1,6 +1,7 @@
 import React from "react";
 import { Loader2, RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
-import { Language, StudioTab } from "../../types/studio";
+import { ApiProviderConfig, Language, StudioTab } from "../../types/studio";
+import { sortProvidersFreeFirst } from "../../utils/storage";
 import {
   ReferenceItem,
   ReferenceRole,
@@ -12,6 +13,11 @@ interface ReferenceInspectorPaneProps {
   language: Language;
   item: ReferenceItem | null;
   analyzing: boolean;
+  providers?: ApiProviderConfig[];
+  selectedProviderId?: string;
+  selectedModelId?: string;
+  onSelectProviderId?: (id: string) => void;
+  onSelectModelId?: (id: string) => void;
   directLiteralMode?: boolean;
   onToggleDirectLiteralMode?: (next: boolean) => void;
   onUpdateItem: (patch: Partial<ReferenceItem>) => void;
@@ -25,6 +31,11 @@ export const ReferenceInspectorPane: React.FC<ReferenceInspectorPaneProps> = ({
   language,
   item,
   analyzing,
+  providers = [],
+  selectedProviderId = "",
+  selectedModelId = "",
+  onSelectProviderId,
+  onSelectModelId,
   directLiteralMode = true,
   onToggleDirectLiteralMode,
   onUpdateItem,
@@ -138,7 +149,87 @@ export const ReferenceInspectorPane: React.FC<ReferenceInspectorPaneProps> = ({
           />
         </label>
 
-        {onToggleDirectLiteralMode && (
+        {providers.length > 0 && onSelectProviderId && onSelectModelId && (() => {
+          const llmList = sortProvidersFreeFirst(
+            providers.filter((p) => p.enabled && p.category === "llm")
+          );
+          const activeProv =
+            llmList.find((p) => p.id === selectedProviderId) || llmList[0];
+          const liveModels = Array.from(
+            new Set([
+              ...(activeProv?.model?.trim() ? [activeProv.model.trim()] : []),
+              ...((activeProv?.loadedModels || []).filter(Boolean)),
+              ...((activeProv?.customModels || []).map((m) => m.id).filter(Boolean)),
+            ])
+          );
+          const activeModel = liveModels.includes(selectedModelId)
+            ? selectedModelId
+            : activeProv?.model?.trim() || liveModels[0] || "";
+          return (
+            <div className="space-y-1.5 rounded-lg border border-slate-700/80 bg-slate-950/70 p-2">
+              <div className="grid grid-cols-1 gap-1.5">
+                <label className="block">
+                  <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-teal-400">
+                    {bn ? "প্রোভাইডার (FREE আগে)" : "Provider (FREE first)"}
+                  </span>
+                  <select
+                    value={activeProv?.id || ""}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const nextProv = llmList.find((p) => p.id === nextId);
+                      onSelectProviderId(nextId);
+                      const nextModels = Array.from(
+                        new Set([
+                          ...(nextProv?.model?.trim() ? [nextProv.model.trim()] : []),
+                          ...((nextProv?.loadedModels || []).filter(Boolean)),
+                          ...((nextProv?.customModels || []).map((m) => m.id).filter(Boolean)),
+                        ])
+                      );
+                      onSelectModelId(nextProv?.model?.trim() || nextModels[0] || "");
+                    }}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-100 focus:border-teal-500 focus:outline-none"
+                  >
+                    {llmList.length > 0 ? (
+                      llmList.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name.split(" (")[0]} {p.tier === "free_local" ? "(FREE)" : ""}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">
+                        {bn ? "API Hub-এ LLM চালু করুন" : "Enable an LLM in API Hub"}
+                      </option>
+                    )}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    {bn ? "মডেল (লাইভ/ভেরিফায়েড)" : "Model (Live/Verified)"}
+                  </span>
+                  <select
+                    value={activeModel}
+                    onChange={(e) => onSelectModelId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-[10.5px] font-semibold text-teal-200 focus:border-teal-500 focus:outline-none"
+                  >
+                    {liveModels.length > 0 ? (
+                      liveModels.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">
+                        {bn ? "— কোনো লাইভ মডেল নেই —" : "— No live model —"}
+                      </option>
+                    )}
+                  </select>
+                </label>
+              </div>
+            </div>
+          );
+        })()}
+
+                {onToggleDirectLiteralMode && (
           <label
             className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[10.5px] font-semibold text-amber-200"
             title={

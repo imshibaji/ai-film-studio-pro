@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { expandInlineKeywordTokens } from "../../utils/storyboard";
 import { BubbleStyle, CartoonScene, ComicBubble, ComicPanel, StoryScene } from "../../types/studio";
 import { buildAuthHeaders, generateWithLlm } from "../../utils/llm";
+import { generateWithDrawThings, isDrawThingsProvider } from "../../utils/drawThingsApi";
+import { isLocalhostUrl, isTauriRuntime, localHttpRequest } from "../../utils/tauri";
+import { saveDataUrlToProjectDisk } from "../../utils/mediaStore";
 import { confirmOverwrite } from "../../utils/contentGuard";
 import { scheduleDiskJsonWrite } from "../../utils/diskSync";
 import { cleanSmallLlmPrompt, COMIC_PANEL_SYSTEM_GUIDELINE, STORYBOOK_PAGE_SYSTEM_GUIDELINE, buildProductionBibleContext } from "../../utils/promptGuidelines";
@@ -205,12 +208,35 @@ export function createBookActionHandlers(ctx: any) {
     setTimeout(() => setCopiedId(null), 1500);
   };
 
-  // Pick a matching keyframe image if user already created one in ImageGenStudio
-  const findFallbackImage = (index: number): string | undefined => {
-    const asset = keyframeAssets.find((a: any) => a.imageUrl);
-    if (!asset) return undefined;
-    const byIdx = keyframeAssets.filter((a: any) => a.imageUrl)[index];
-    return byIdx?.imageUrl || asset.imageUrl;
+  // Strictly match an existing keyframe image to the exact chapter/shot (never show an unrelated shot's image).
+  const findFallbackImage = (
+    index: number,
+    item?: { id?: string; chapterNumber?: number; shotLabel?: string }
+  ): string | undefined => {
+    const withImages = keyframeAssets.filter((a: any) => a?.imageUrl);
+    if (withImages.length === 0) return undefined;
+    if (item) {
+      const chNo = typeof item.chapterNumber === "number" && item.chapterNumber > 0 ? item.chapterNumber : null;
+      const shotMatch =
+        String(item.shotLabel || "").match(/S(?:HOT)?\s*(\d+)/i) ||
+        String(item.id || "").match(/shot[-_]?(\d+)/i);
+      const shotNo = shotMatch ? parseInt(shotMatch[1], 10) : null;
+      if (chNo !== null || shotNo !== null) {
+        const exact = withImages.find((a: any) => {
+          const aScene = typeof a.sceneNumber === "number" ? a.sceneNumber : null;
+          const aShot = typeof a.shotNumber === "number" ? a.shotNumber : null;
+          const aFrame = typeof a.frameNumber === "number" ? a.frameNumber : null;
+          if (chNo !== null && shotNo !== null) {
+            return (aScene === chNo && aShot === shotNo) || (aShot === chNo && aFrame === shotNo);
+          }
+          if (chNo !== null) return aScene === chNo && (aShot === null || aShot === shotNo);
+          return aShot === shotNo;
+        });
+        return exact?.imageUrl;
+      }
+      return undefined;
+    }
+    return withImages[index]?.imageUrl;
   };
 
   // ---------- Story Book Actions ----------
@@ -226,7 +252,7 @@ export function createBookActionHandlers(ctx: any) {
         ? "বাইরে হালকা বৃষ্টি ঝরছে। পুরোনো ঘরের জানালায় টিমটিম করে জ্বলছে একটা প্রদীপ—এখান থেকেই শুরু হলো গল্পের নতুন অধ্যায়।"
         : "Soft rain drifted outside the old window while a warm lamp flickered quietly—marking the beginning of a new chapter.",
       motionPrompt:
-        "Warm literary watercolor storybook illustration, quiet vintage room beside a rain-streaked window, glowing brass lamp on wooden desk, soft shadows, rich atmospheric depth, no text",
+        "Warm literary watercolor storybook illustration, quiet vintage room beside rain-streaked window, glowing brass lamp, soft shadows",
     };
     const updated = [...cartoonScenes, next];
     onChangeCartoonScenes(updated);
@@ -340,7 +366,7 @@ export function createBookActionHandlers(ctx: any) {
       .join(" ")
       .trim();
     const restoredTitle = origScene.title || activePage.title;
-    const restoredPrompt = `${origScene.visualPrompt || "Cinematic storybook illustration"}, no text, clean composition`;
+    const restoredPrompt = `${origScene.visualPrompt || "Cinematic storybook illustration"}`;
     const nextPages = cartoonScenes.map((p: any) =>
       p.id === activePage.id
         ? { ...p, title: restoredTitle, dialogue: origProse, motionPrompt: restoredPrompt }
@@ -449,7 +475,7 @@ export function createBookActionHandlers(ctx: any) {
             durationSec: sc.durationSec || 5,
             voiceActor: sc.dialogues?.[0]?.speaker || (bn ? "কথক" : "Narrator"),
             dialogue: savedTr?.content || prose,
-            motionPrompt: `${sc.visualPrompt || "Cinematic storybook illustration"}, no text, clean composition`,
+            motionPrompt: `${sc.visualPrompt || "Cinematic storybook illustration"}`,
           });
         });
       });
@@ -500,9 +526,9 @@ export function createBookActionHandlers(ctx: any) {
               if (savedSbPrompt) {
                 return savedSbPrompt.toLowerCase().includes("no speech bubbles")
                   ? savedSbPrompt
-                  : `${savedSbPrompt}, no text, no speech bubbles`;
+                  : `${savedSbPrompt}`;
               }
-              return `${sc.visualPrompt || "Dramatic comic book panel"}, no text, no speech bubbles, clean composition`;
+              return `${sc.visualPrompt || "Dramatic comic book panel"}`;
             })(),
             characterAction: sc.cameraMove || "Dynamic cinematic framing",
             bgGradient: BG_THEMES[(runningPanelNo - 1) % BG_THEMES.length].cls,
@@ -615,7 +641,7 @@ export function createBookActionHandlers(ctx: any) {
       panelNumber: num,
       title: bn ? `প্যানেল ${num}` : `Panel ${num}`,
       scenePrompt:
-        "2D graphic novel comic panel, expressive character framing, dramatic ink outlines, cinematic rim lighting, no text, no speech bubbles, clean composition",
+        "2D graphic novel comic panel, expressive character framing, dramatic ink outlines, cinematic rim lighting",
       characterAction: bn ? "চমকে পিছনে তাকাল" : "Turns back in surprise",
       bgGradient: BG_THEMES[(num - 1) % BG_THEMES.length].cls,
       bubbles: [
@@ -738,7 +764,7 @@ export function createBookActionHandlers(ctx: any) {
       const targetLang = resolvedBookLangName;
       const userPrompt = [
         buildProductionBibleContext(audience),
-        `STRICT BOOK LANGUAGE LOCK: Keep the existing Panel Title unchanged. Write caption, speech bubble, and sfx STRICTLY in ${targetLang} using its native script (even if source notes are in English or mixed languages). Write imagePromptEn in 100% pure ENGLISH ending with 'bold ink outlines, no text, no speech bubbles, clean composition'.`,
+        `STRICT BOOK LANGUAGE LOCK: Keep the existing Panel Title unchanged. Write caption, speech bubble, and sfx STRICTLY in ${targetLang} using its native script (even if source notes are in English or mixed languages). Write imagePromptEn in 100% pure ENGLISH ending with 'bold ink outlines'.`,
         `Panel #${activePanel.panelNumber}: ${activePanel.title}`,
         `Source Beat: ${sourceScene ? `${sourceScene.visualPrompt} | ${sourceScene.dialogues?.map((d: any) => d.text).join(" / ")}` : activePanel.characterAction}`,
         `Return ONLY JSON: { "caption", "speech", "sfx", "imagePromptEn" }`,
@@ -805,30 +831,63 @@ export function createBookActionHandlers(ctx: any) {
     setBusy(true);
     setStatusMsg(null);
     try {
-      const base = imgProvider.endpoint.replace(/\/+$/, "");
-      const url = base.endsWith("/images/generations") ? base : `${base}/images/generations`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...buildAuthHeaders(imgProvider) },
-        body: JSON.stringify({
+      let imgUrl: string | null = null;
+      if (isDrawThingsProvider(imgProvider)) {
+        const bookNeg = target === "panel" ? "text, speech bubbles, watermark, blurry, bad hands" : "text, watermark, blurry, bad hands";
+        imgUrl = await generateWithDrawThings({
+          provider: imgProvider,
+          model: imgProvider.model || "",
+          prompt: prompt.replace(/,\s*(?:no text|no speech bubbles|no bubbles|clean composition)/gi, "").trim(),
+          negativePrompt: bookNeg,
+          size: "1024x576",
+          genMode: "txt2img",
+        });
+      } else {
+        const base = imgProvider.endpoint.replace(/\/+$/, "");
+        const url = base.endsWith("/images/generations") ? base : `${base}/images/generations`;
+        const reqBody = JSON.stringify({
           model: imgProvider.model,
           prompt,
           n: 1,
           size: "1024x576",
           response_format: "b64_json",
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const first = data?.data?.[0] || data?.images?.[0] || {};
-      const imgUrl = first?.b64_json
-        ? `data:image/png;base64,${first.b64_json}`
-        : typeof first?.url === "string"
-        ? first.url
-        : null;
+        });
+        let data: any;
+        if (isTauriRuntime() && isLocalhostUrl(url)) {
+          const proxied = await localHttpRequest(url, "POST", reqBody, 300);
+          if (proxied.status < 200 || proxied.status >= 300) {
+            throw new Error(`HTTP ${proxied.status}${proxied.body ? `: ${proxied.body.slice(0, 160)}` : ""}`);
+          }
+          data = JSON.parse(proxied.body);
+        } else {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...buildAuthHeaders(imgProvider) },
+            body: reqBody,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await res.json();
+        }
+        const first = data?.data?.[0] || data?.images?.[0] || {};
+        imgUrl = first?.b64_json
+          ? `data:image/png;base64,${first.b64_json}`
+          : typeof first?.url === "string"
+          ? first.url
+          : null;
+      }
       if (!imgUrl) throw new Error("No image returned from provider.");
       if (target === "page") setPageImages((prev: any) => ({ ...prev, [itemId]: imgUrl }));
       else setPanelImages((prev: any) => ({ ...prev, [itemId]: imgUrl }));
+      if (activeProjectPath && isTauriRuntime() && imgUrl.startsWith("data:image/")) {
+        const safeName = `${target}_${itemId}`.replace(/[^a-zA-Z0-9_-]+/g, "_");
+        saveDataUrlToProjectDisk(
+          activeProjectPath,
+          `06_storybook_flipbook/${activeLangKey}/images`,
+          safeName,
+          imgUrl,
+          ".png"
+        ).catch(() => {});
+      }
       setStatusMsg({
         kind: "ok",
         text: bn ? "ইলাস্ট্রেশন সফলভাবে তৈরি হয়েছে।" : "Artwork generated successfully.",

@@ -4,6 +4,9 @@
 mod ffmpeg_ops;
 mod project_fs;
 mod pty_ops;
+mod local_http;
+mod media_store;
+mod sys_metrics;
 
 fn main() {
     tauri::Builder::default()
@@ -36,7 +39,12 @@ fn main() {
             ffmpeg_ops::probe_media_file,
             ffmpeg_ops::install_builtin_ffmpeg,
             ffmpeg_ops::run_ffmpeg_script,
-            ffmpeg_ops::extract_last_frame
+            ffmpeg_ops::extract_last_frame,
+            sys_metrics::get_system_metrics,
+            local_http::local_http_request,
+            local_http::check_local_port,
+            media_store::save_data_url_asset,
+            media_store::read_media_as_data_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running AI Film Studio Pro");

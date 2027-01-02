@@ -78,6 +78,9 @@ const PER_PROJECT_UI_KEYS = [
   "afas_vid_scene_id_v1",
   "afas_ved_selected_clip_v1",
   "afas_ved_final_shot_idx_v1",
+  "ref_analyzer_selected_id",
+  "ref_analyzer_group",
+  "afas_focused_reference_id_v1",
 ];
 
 export function clearProjectViewStateFromStorage(): void {

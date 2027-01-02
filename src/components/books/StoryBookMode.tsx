@@ -627,9 +627,9 @@ export const StoryBookMode: React.FC<any> = ({
 
                   {storyBookFormat === "pdf" && (activePage.imagePlacement || "start") !== "none" && (
                     <div className="overflow-hidden rounded-xl border border-amber-900/20 bg-stone-900/10">
-                      {pageImages[activePage.id] || findFallbackImage(activePageIdx) ? (
+                      {pageImages[activePage.id] || findFallbackImage(activePageIdx, activePage) ? (
                         <img
-                          src={pageImages[activePage.id] || findFallbackImage(activePageIdx)}
+                          src={pageImages[activePage.id] || findFallbackImage(activePageIdx, activePage)}
                           alt={activePage.title}
                           className="h-48 w-full object-cover"
                         />

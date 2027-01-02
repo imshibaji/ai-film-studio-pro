@@ -131,7 +131,7 @@ export function createBulkGenerateActions(ctx: any) {
         .filter(Boolean)
         .join(" | ");
       const continuityContract = [
-        "SCENE-WIDE CONTINUITY CONTRACT (CRITICAL): All shots in this sequence MUST feel like one continuous movie scene with ZERO jarring jumps. Lock consistent (a) character face, age, hair & wardrobe, (b) exact room/exterior architecture & props, (c) time of day, weather, lighting direction & color grade, and (d) cinematic lens/film look across every shot's visualPrompt. Each shot's cameraMove and characterMotion MUST progress smoothly from the previous shot (matched screen direction, posture handoff, eyeline match, no teleporting).",
+        "CONTINUITY RULE: Lock exact character face/hair/wardrobe, props, location, and lighting across every shot. Continue posture, eyeline, and screen direction smoothly from the previous shot.",
         charBibleLock ? `Character Appearance Lock: ${charBibleLock}` : "",
         envBibleLock ? `Environment & Lighting Lock: ${envBibleLock}` : "",
         lastExistingShot
@@ -145,10 +145,10 @@ export function createBulkGenerateActions(ctx: any) {
       const systemPrompt = [
         "You are a film director, cinematographer, continuity supervisor, and screenwriter.",
         "Return ONLY a valid JSON array of SHOT objects belonging to the target SCENE. No markdown fences, no commentary, no intro text.",
-        `Write ONLY spoken dialogue "text" in ${langLabel} (dialogue language is separate for video/voiceover). For ALL other fields ("location", "cameraMove", "characterMotion", dialogue "action", and "visualPrompt"), translate EVERY non-English word from Production Bible Characters, Looks, Environments (e.g. flat, luxury flat, office), Props, Keywords, and Beat DIRECTLY & LITERALLY AS-IS into 100% pure ENGLISH — ZERO imagination, ZERO invented extra objects or changes, ZERO non-English script inside image/visual prompts.`,
+        `Spoken dialogue "text" in ${langLabel}. All other fields in 100% pure English literal keywords. Keep each visualPrompt ultra-short (MAX 2–3 lines / 25–40 words): shot framing, exact character/outfit continuation, action, key prop, lighting. Zero filler.`,
         "Every shot MUST specify: (1) a concrete Hollywood cameraMove (e.g. Drone Aerial Reveal, Slow Dolly Push-In, Tracking Follow, Over-the-Shoulder (OTS), Whip Pan, Steadicam Walk-and-Talk, Rack Focus), (2) physical shot-level characterMotion (posture, movement, blocking, or acting state), and (3) per-line dialogue action (gesture, facial expression, or physical beat while speaking).",
         continuityContract,
-        'Schema: [{"title": "Shot title (e.g. Wide Rain Establishing / Close-Up Reaction)", "location": "Consistent scene setting", "cameraMove": "Specific Hollywood camera move", "characterMotion": "Physical posture, movement, or acting beat for this shot", "visualPrompt": "Detailed English visual prompt for AI keyframe & video generation", "durationSec": 4, "dialogues": [{"speaker": "Character Name", "emotion": "Natural/Tense/Whispered", "action": "Physical acting/gesture while speaking this line", "text": "Spoken dialogue line"}]}]',
+        'Schema: [{"title": "Shot title (e.g. Wide Rain Establishing / Close-Up Reaction)", "location": "Consistent scene setting", "cameraMove": "Specific Hollywood camera move", "characterMotion": "Physical posture, movement, or acting beat for this shot", "visualPrompt": "Short 2-3 line semantic English prompt (25-40 words, exact keywords & continuity)", "durationSec": 4, "dialogues": [{"speaker": "Character Name", "emotion": "Natural/Tense/Whispered", "action": "Physical acting/gesture while speaking this line", "text": "Spoken dialogue line"}]}]',
         shotContextLine,
         worldDirective,
       ]

@@ -27,6 +27,8 @@ import { t } from "../utils/i18n";
 import { formatMoney, formatRateLabel } from "../utils/currency";
 import { DEFAULT_API_PROVIDERS } from "../utils/storage";
 import { fetchAvailableModels, loadAndActivateModel } from "../utils/llm";
+import { isDrawThingsProvider } from "../utils/drawThingsApi";
+import { isVoiceboxProvider } from "../utils/voiceboxApi";
 import { CATEGORY_USAGE_MAP, findCatalogModel, getCatalogForProvider } from "../utils/modelCatalog";
 import { CustomApiModal } from "./CustomApiModal";
 
@@ -102,7 +104,12 @@ export const ApiHubView: React.FC<ApiHubViewProps> = ({
 
   const handleFetchModels = async (provider: ApiProviderConfig) => {
     const catalog = getMergedCatalog(provider);
-    if (provider.category !== "llm" && !provider.isCustom) {
+    if (
+      provider.category !== "llm" &&
+      !provider.isCustom &&
+      !isDrawThingsProvider(provider) &&
+      !isVoiceboxProvider(provider)
+    ) {
       // Load full priced catalog immediately for Video / Audio / Image / Infra APIs
       setModelsByProvider((prev) => ({ ...prev, [provider.id]: catalog }));
       setStatusByProvider((prev) => ({

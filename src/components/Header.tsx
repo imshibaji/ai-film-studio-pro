@@ -30,6 +30,8 @@ import {
 } from "../types/studio";
 import { t } from "../utils/i18n";
 import { isTauriRuntime } from "../utils/tauri";
+import { ApiProviderConfig } from "../types/studio";
+import { SystemPerfPill } from "./SystemPerfPill";
 
 interface HeaderProps {
   language: Language;
@@ -57,6 +59,7 @@ interface HeaderProps {
   ffmpegReady?: boolean;
   ffmpegSource?: string;
   onOpenFfmpeg?: () => void;
+  providers?: ApiProviderConfig[];
   localActiveCount: number;
   paidActiveCount: number;
 }
@@ -87,6 +90,7 @@ export const Header: React.FC<HeaderProps> = ({
   ffmpegReady,
   ffmpegSource,
   onOpenFfmpeg,
+  providers = [],
   localActiveCount,
   paidActiveCount,
 }) => {
@@ -247,6 +251,8 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
           )}
+
+          <SystemPerfPill language={language} providers={providers} />
 
           {/* Primary Save Button */}
           {onManualSave && (

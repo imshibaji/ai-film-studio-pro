@@ -784,7 +784,7 @@ export const AudioStudioView: React.FC<AudioStudioViewProps> = ({
               <span className="font-mono text-slate-500">48kHz WAV</span>
             </div>
             <p className="font-mono text-[11px] leading-relaxed text-slate-300">
-              {`${assembledPrompt}${audioPositiveCues.trim() ? ` | Audio Positive: ${audioPositiveCues.trim()}` : ""}${audioNegativePrompt.trim() ? ` | Audio Negative (artifacts only): ${audioNegativePrompt.trim()}` : ""}`}
+              {`${assembledPrompt}${audioPositiveCues.trim() ? `, ${audioPositiveCues.trim()}` : ""}`}
             </p>
           </div>
 

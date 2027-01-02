@@ -451,3 +451,82 @@ export async function extractPdfText(filePath: string): Promise<string> {
   }
   return invoke<string>("extract_pdf_text", { filePath });
 }
+
+export interface SystemMetrics {
+  cpu_percent: number | null;
+  ram_used_gb: number | null;
+  ram_total_gb: number | null;
+  ram_percent: number | null;
+  disk_free_gb: number | null;
+  disk_total_gb: number | null;
+}
+
+export async function getSystemMetrics(): Promise<SystemMetrics | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<SystemMetrics>("get_system_metrics");
+  } catch {
+    return null;
+  }
+}
+
+export interface LocalHttpResponse {
+  status: number;
+  body: string;
+}
+
+export function isLocalhostUrl(url: string): boolean {
+  const lower = url.trim().toLowerCase();
+  return (
+    lower.startsWith("http://127.0.0.1:") ||
+    lower.startsWith("http://127.0.0.1/") ||
+    lower.startsWith("http://localhost:") ||
+    lower.startsWith("http://localhost/") ||
+    lower.startsWith("http://[::1]:") ||
+    lower.startsWith("http://[::1]/")
+  );
+}
+
+export async function localHttpRequest(
+  url: string,
+  method: "GET" | "POST",
+  body?: string,
+  timeoutSecs = 60
+): Promise<LocalHttpResponse> {
+  return invoke<LocalHttpResponse>("local_http_request", {
+    url,
+    method,
+    body: body ?? null,
+    timeoutSecs,
+  });
+}
+
+export async function saveDataUrlAsset(
+  filePath: string,
+  dataUrl: string
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Saving binary media requires the desktop Tauri app.");
+  }
+  return invoke<string>("save_data_url_asset", { filePath, dataUrl });
+}
+
+export async function readMediaAsDataUrl(filePath: string): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Reading binary media requires the desktop Tauri app.");
+  }
+  return invoke<string>("read_media_as_data_url", { filePath });
+}
+
+export async function checkLocalPort(
+  host = "127.0.0.1",
+  port = 7859,
+  timeoutMs = 600
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  try {
+    return await invoke<boolean>("check_local_port", { host, port, timeoutMs });
+  } catch {
+    return false;
+  }
+}

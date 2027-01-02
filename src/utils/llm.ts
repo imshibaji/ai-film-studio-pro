@@ -1,4 +1,9 @@
 import { ApiCategory, ApiProviderConfig } from "../types/studio";
+import { fetchDrawThingsActiveModel, isDrawThingsProvider } from "./drawThingsApi";
+import { fetchVoiceboxProfiles, isVoiceboxProvider } from "./voiceboxApi";
+import { isLocalhostUrl, isTauriRuntime, localHttpRequest } from "./tauri";
+import { isAutoUnloadEnabled, unloadLocalProviderModel } from "./localModelUnload";
+import { loadLlmDefaults } from "./llmDefaults";
 
 export interface LlmGenerationResult {
   text: string;
@@ -206,6 +211,16 @@ export async function fetchAvailableModels(
   const cleanEndpoint = provider.endpoint.replace(/\/+$/, "");
   onStatus?.(`Connecting to ${provider.name} (${cleanEndpoint})...`);
 
+  // Draw Things (macOS local HTTP API: reports currently active UI model via /sdapi/v1/options)
+  if (isDrawThingsProvider(provider)) {
+    return fetchDrawThingsActiveModel(provider, onStatus);
+  }
+
+  // Voicebox (open-source local voice studio: lists saved voice profiles via GET /profiles)
+  if (isVoiceboxProvider(provider)) {
+    return fetchVoiceboxProfiles(provider, onStatus);
+  }
+
   // Google Gemini REST API
   if (provider.id === "gemini") {
     if (!provider.apiKey.trim()) {
@@ -257,10 +272,23 @@ export async function fetchAvailableModels(
 
   const targetModelsUrl = buildModelsUrl(provider);
   try {
-    const res = await fetch(targetModelsUrl, { headers });
-    if (res.ok) {
+    let ok = false;
+    let status = 0;
+    let rawText = "";
+    if (isTauriRuntime() && isLocalhostUrl(targetModelsUrl)) {
+      const r = await localHttpRequest(targetModelsUrl, "GET", undefined, 15);
+      ok = r.status >= 200 && r.status < 300;
+      status = r.status;
+      rawText = r.body;
+    } else {
+      const res = await fetch(targetModelsUrl, { headers });
+      ok = res.ok;
+      status = res.status;
+      rawText = await res.text();
+    }
+    if (ok) {
       onStatus?.(`Parsing available models from ${provider.name}...`);
-      const data = await res.json();
+      const data = JSON.parse(rawText);
       const models = parseUnknownModelsPayload(data).sort((a, b) => a.id.localeCompare(b.id));
 
       if (models.length > 0) {
@@ -268,8 +296,7 @@ export async function fetchAvailableModels(
         return models;
       }
     } else if (provider.id !== "ollama") {
-      const errText = await res.text();
-      throw new Error(`${provider.name} models error (${res.status}): ${errText.slice(0, 200)}`);
+      throw new Error(`${provider.name} models error (${status}): ${rawText.slice(0, 200)}`);
     }
   } catch (err) {
     if (provider.id !== "ollama") {
@@ -281,11 +308,25 @@ export async function fetchAvailableModels(
   if (provider.id === "ollama") {
     const origin = getOrigin(cleanEndpoint);
     onStatus?.(`Trying Ollama native tag registry (${origin}/api/tags)...`);
-    const res = await fetch(`${origin}/api/tags`);
-    if (!res.ok) {
-      throw new Error(`Ollama unreachable at ${origin} (HTTP ${res.status}). Make sure Ollama is running.`);
+    const tagsUrl = `${origin}/api/tags`;
+    let tagsOk = false;
+    let tagsStatus = 0;
+    let tagsText = "";
+    if (isTauriRuntime() && isLocalhostUrl(tagsUrl)) {
+      const r = await localHttpRequest(tagsUrl, "GET", undefined, 15);
+      tagsOk = r.status >= 200 && r.status < 300;
+      tagsStatus = r.status;
+      tagsText = r.body;
+    } else {
+      const res = await fetch(tagsUrl);
+      tagsOk = res.ok;
+      tagsStatus = res.status;
+      tagsText = await res.text();
     }
-    const data = await res.json();
+    if (!tagsOk) {
+      throw new Error(`Ollama unreachable at ${origin} (HTTP ${tagsStatus}). Make sure Ollama is running.`);
+    }
+    const data = JSON.parse(tagsText);
     const raw: Array<{ name?: string; size?: number }> = Array.isArray(data?.models)
       ? data.models
       : [];
@@ -320,6 +361,18 @@ export async function loadAndActivateModel(
 
   onStatus?.(`Loading model "${cleanModel}" on ${provider.name}...`);
 
+  if (isDrawThingsProvider(provider)) {
+    const msg = `Draw Things uses "${cleanModel}" during generation requests (no standalone load-model HTTP endpoint). Switch models anytime in Draw Things UI or leave blank to use active UI model.`;
+    onStatus?.(msg);
+    return msg;
+  }
+
+  if (isVoiceboxProvider(provider)) {
+    const msg = `Active Voicebox profile set to "${cleanModel}" @ ${cleanEndpoint} (ready for POST /generate).`;
+    onStatus?.(msg);
+    return msg;
+  }
+
   if (provider.id === "ollama") {
     const origin = getOrigin(cleanEndpoint);
     try {
@@ -329,7 +382,7 @@ export async function loadAndActivateModel(
         body: JSON.stringify({
           model: cleanModel,
           prompt: "",
-          keep_alive: "10m",
+          keep_alive: isAutoUnloadEnabled() ? 0 : "10m",
         }),
       });
       if (!res.ok) {
@@ -363,6 +416,8 @@ export interface LlmRequestOptions {
   maxTokens?: number;
   /** Optional base64 data URLs (e.g. data:image/jpeg;base64,...) for multimodal vision models. */
   imageDataUrls?: string[];
+  /** Skip automatic local model unload after this call (used during batch jobs). */
+  skipAutoUnload?: boolean;
 }
 
 /**
@@ -644,7 +699,17 @@ export async function generateWithLlm(
   const cleanEndpoint = provider.endpoint.replace(/\/+$/, "");
   const defaultTimeout = provider.tier === "free_local" ? 600_000 : 180_000;
   const timeoutMs = options?.timeoutMs ?? defaultTimeout;
-  const maxTokens = options?.maxTokens ?? 8192;
+  const llmDefaults = loadLlmDefaults();
+  const effectiveSystemPrompt =
+    llmDefaults.customInstructionsEnabled && llmDefaults.customInstructions.trim()
+      ? `${systemPrompt}\n\nUser Custom Instructions:\n${llmDefaults.customInstructions.trim()}`
+      : systemPrompt;
+  const maxTokens = options?.maxTokens ?? llmDefaults.maxTokens;
+  const stopList = llmDefaults.stopSequences
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const parsedSeed = llmDefaults.seed.trim() ? Number(llmDefaults.seed.trim()) : NaN;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   onStatus?.(`Sending prompt to ${provider.name} [${provider.model}] @ ${cleanEndpoint} (timeout ${Math.round(timeoutMs / 1000)}s)...`);
@@ -667,7 +732,7 @@ export async function generateWithLlm(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: systemPrompt }],
+          parts: [{ text: effectiveSystemPrompt }],
         },
         contents: [
           {
@@ -684,8 +749,10 @@ export async function generateWithLlm(
           },
         ],
         generationConfig: {
-          temperature: 0.7,
+          temperature: llmDefaults.temperature,
+          topP: llmDefaults.topP,
           maxOutputTokens: maxTokens,
+          ...(stopList.length > 0 ? { stopSequences: stopList } : {}),
         },
       }),
       });
@@ -756,11 +823,16 @@ export async function generateWithLlm(
       body: JSON.stringify({
         model: provider.model,
         messages: [
-          { role: "system", content: systemPrompt },
+          { role: "system", content: effectiveSystemPrompt },
           { role: "user", content: contentPayload },
         ],
-        temperature: 0.7,
+        temperature: llmDefaults.temperature,
+        top_p: llmDefaults.topP,
         max_tokens: maxTokens,
+        ...(llmDefaults.frequencyPenalty > 0 ? { frequency_penalty: llmDefaults.frequencyPenalty } : {}),
+        ...(llmDefaults.presencePenalty > 0 ? { presence_penalty: llmDefaults.presencePenalty } : {}),
+        ...(Number.isInteger(parsedSeed) && parsedSeed >= 0 ? { seed: parsedSeed } : {}),
+        ...(stopList.length > 0 ? { stop: stopList } : {}),
       }),
     });
 
@@ -796,6 +868,9 @@ export async function generateWithLlm(
     Math.max(120, Math.round((systemPrompt.length + userPrompt.length + text.length) / 4));
 
   onStatus?.(`Completed on ${provider.name} [${provider.model}] (~${estimatedTokens} tokens)`);
+  if (isAutoUnloadEnabled() && !options?.skipAutoUnload) {
+    void unloadLocalProviderModel(provider, provider.model);
+  }
   return {
     text,
     providerUsed: provider.name,

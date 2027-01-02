@@ -1,4 +1,5 @@
 import React from "react";
+import { loadImageDefaults } from "../../utils/imageDefaults";
 import { Sliders } from "lucide-react";
 
 export const ImageGenConfigPanel: React.FC<any> = ({
@@ -18,6 +19,7 @@ export const ImageGenConfigPanel: React.FC<any> = ({
     setImgPositiveCues,
     setRefImageDataUrl,
     setRefImageLabel,
+    setAspectRatio,
     setRefStrength,
     setShowImageConfig,
     showImageConfig,
@@ -41,19 +43,67 @@ export const ImageGenConfigPanel: React.FC<any> = ({
             </button>
             {showImageConfig && (
               <div className="space-y-2.5 border-t border-slate-800 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5">
+                  <span className="text-[10px] text-slate-300">
+                    {bn ? "লোকাল সেটিংস অগ্রাধিকার পাচ্ছে (Global শুধু ইচ্ছা করলে)" : "Local settings take priority (Global applies only on demand)"}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = loadImageDefaults();
+                        setImgConfig((c: any) => ({ ...c, negativePrompt: d.negativePrompt || c.negativePrompt }));
+                        if (d.positiveSuffix.trim()) setImgPositiveCues(d.positiveSuffix);
+                      }}
+                      className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-teal-300 hover:bg-slate-700"
+                    >
+                      {bn ? "Global প্রম্পট আনো" : "Pull Global Prompts"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = loadImageDefaults();
+                        setImgConfig((c: any) => ({ ...c, size: d.size, steps: d.steps, cfgScale: d.cfgScale, seed: d.seed, quality: d.quality, negativePrompt: d.negativePrompt || c.negativePrompt }));
+                        if (setAspectRatio) {
+                          if (d.size === "1280x720" || d.size === "1024x576" || d.size === "1216x704") setAspectRatio("16:9");
+                          else if (d.size === "720x1280") setAspectRatio("9:16");
+                          else if (d.size === "896x1120" || d.size === "768x1024" || d.size === "832x1216") setAspectRatio("4:5");
+                          else if (d.size === "1024x1024" || d.size === "512x512") setAspectRatio("1:1");
+                        }
+                        if (d.positiveSuffix.trim()) setImgPositiveCues(d.positiveSuffix);
+                      }}
+                      className="rounded border border-teal-500/40 bg-teal-500/10 px-2 py-0.5 text-[10px] text-teal-200 hover:bg-teal-500/20"
+                    >
+                      {bn ? "সব Global ওভাররাইট" : "Apply All Global"}
+                    </button>
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <label className="text-[10px] text-slate-400">
                     {bn ? "সাইজ" : "Resolution"}
                     <select
                       value={imgConfig.size}
-                      onChange={(e) => setImgConfig((c: any) => ({ ...c, size: e.target.value }))}
+                      onChange={(e) => {
+                        const sz = e.target.value;
+                        setImgConfig((c: any) => ({ ...c, size: sz }));
+                        if (setAspectRatio) {
+                          if (sz === "1280x720" || sz === "1024x576" || sz === "1216x704") setAspectRatio("16:9");
+                          else if (sz === "720x1280") setAspectRatio("9:16");
+                          else if (sz === "896x1120" || sz === "768x1024" || sz === "832x1216") setAspectRatio("4:5");
+                          else if (sz === "1024x1024" || sz === "512x512") setAspectRatio("1:1");
+                        }
+                      }}
                       className="mt-0.5 w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100"
                     >
+                      <option value="1280x720">1280x720 (16:9 HD)</option>
+                      <option value="1216x704">1216x704 (SDXL 16:9)</option>
                       <option value="1024x576">1024x576 (16:9)</option>
-                      <option value="1280x720">1280x720 (HD)</option>
-                      <option value="1024x1024">1024x1024 (1:1)</option>
                       <option value="720x1280">720x1280 (9:16)</option>
-                      <option value="512x512">512x512 (Fast)</option>
+                      <option value="896x1120">896x1120 (4:5)</option>
+                      <option value="768x1024">768x1024 (Portrait 3:4)</option>
+                      <option value="832x1216">832x1216 (SDXL Portrait)</option>
+                      <option value="1024x1024">1024x1024 (1:1)</option>
+                      <option value="512x512">512x512 (Fast 1:1)</option>
                     </select>
                   </label>
                   <label className="text-[10px] text-slate-400">

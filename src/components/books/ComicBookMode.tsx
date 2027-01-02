@@ -429,7 +429,7 @@ export const ComicBookMode: React.FC<any> = ({
           {/* Right Single-Slide Comic Book Page Preview */}
           <div className="book-preview-sheet flex flex-col justify-between space-y-3 rounded-2xl border p-5 shadow-inner lg:col-span-5">
             {activePanel && (() => {
-              const img = panelImages[activePanel.id] || findFallbackImage(activePanelIdx);
+              const img = panelImages[activePanel.id] || findFallbackImage(activePanelIdx, activePanel);
               return (
                 <>
                   <div className="book-sheet-meta flex items-center justify-between gap-2 border-b pb-2 text-[11px] font-bold uppercase tracking-widest">

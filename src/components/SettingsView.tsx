@@ -1,3 +1,5 @@
+import { LlmDefaultsSettingsCard } from "./settings/LlmDefaultsSettingsCard";
+import { ImageDefaultsSettingsCard } from "./settings/ImageDefaultsSettingsCard";
 import React, { useState } from "react";
 import {
   Settings,
@@ -310,6 +312,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </section>
+      <LlmDefaultsSettingsCard language={language} />
+      <ImageDefaultsSettingsCard language={language} />
     </div>
   );
 };

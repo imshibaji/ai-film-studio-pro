@@ -40,6 +40,7 @@ import { ProjectWorkspaceViewProps, FOLDER_STRUCTURE, FileKind, TEXT_EXTS, IMAGE
 import { WorkspaceExplorer } from "./workspace/WorkspaceExplorer";
 import { WorkspaceInspector } from "./workspace/WorkspaceInspector";
 import { WorkspaceStatusBar } from "./workspace/WorkspaceStatusBar";
+import { WorkspaceDeleteModal } from "./workspace/WorkspaceDeleteModal";
 import { WorkspaceActivityBar } from "./workspace/WorkspaceActivityBar";
 import { WorkspaceSetupDrawer } from "./workspace/WorkspaceSetupDrawer";
 import { WorkspaceWelcomePane } from "./workspace/WorkspaceWelcomePane";
@@ -708,32 +709,35 @@ export const ProjectWorkspaceView: React.FC<ProjectWorkspaceViewProps> = ({
     };
   }, [contextMenu]);
 
+  const [pendingDeleteNode, setPendingDeleteNode] = useState<ProjectTreeNode | null>(null);
+  const [deletingNode, setDeletingNode] = useState(false);
+
   const handleDeleteNode = async (node: ProjectTreeNode) => {
     setContextMenu(null);
     if (!nativeMode || node.path.startsWith("virtual://")) {
       onLog("warn", "Project", "Open a real disk folder in Tauri to delete files.");
       return;
     }
-    const label = node.is_dir ? "folder and all its contents" : "file";
-    const ok = window.confirm(
-      language === "bn"
-        ? `আপনি কি নিশ্চিত যে "${node.name}" ${node.is_dir ? "ফোল্ডারটি" : "ফাইলটি"} ডিস্ক থেকে মুছে ফেলবেন?`
-        : `Delete ${label} "${node.name}" from disk?`
-    );
-    if (!ok) return;
+    setPendingDeleteNode(node);
+  };
+
+  const confirmDeleteNode = async () => {
+    const node = pendingDeleteNode;
+    if (!node) return;
+    setDeletingNode(true);
     try {
       await deleteDiskPath(node.path);
-      setOpenTabs((prev) => prev.filter((t) => !t.node.path.startsWith(node.path)));
-      if (activeTabPath && activeTabPath.startsWith(node.path)) {
-        setActiveTabPath(null);
-      }
-      if (selectedFolder && selectedFolder.path.startsWith(node.path)) {
-        setSelectedFolder(null);
-      }
+      const matchDel = (p: string) => p === node.path || p.startsWith(node.path + "/");
+      setOpenTabs((prev) => prev.filter((t) => !matchDel(t.node.path)));
+      if (activeTabPath && matchDel(activeTabPath)) setActiveTabPath(null);
+      if (selectedFolder && matchDel(selectedFolder.path)) setSelectedFolder(null);
       onLog("success", "Project", `Deleted ${node.rel_path}`);
+      setPendingDeleteNode(null);
       if (activeProjectPath) await refreshTree(activeProjectPath);
     } catch (e) {
       onLog("error", "Project", `Delete failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setDeletingNode(false);
     }
   };
 
@@ -969,6 +973,7 @@ export const ProjectWorkspaceView: React.FC<ProjectWorkspaceViewProps> = ({
       </div>
       <SafeFolderRenameModal open={folderRenameOpen} onClose={() => setFolderRenameOpen(false)} language={language} activeProjectPath={activeProjectPath ?? undefined} onCompleted={() => { if (activeProjectPath) void refreshTree(activeProjectPath); }} />
       <WorkspaceStatusBar onLog={onLog} activeProjectName={activeProjectName} activeTab={activeTab} contextMenu={contextMenu} flattenFiles={flattenFiles} focusedGroup={focusedGroup} handleDeleteNode={handleDeleteNode} language={language} openFileInGroup={openFileInGroup} openFileNode={openFileNode} quickOpenVisible={quickOpenVisible} rawTree={rawTree} rightPanelOpen={rightPanelOpen} setContextMenu={setContextMenu} setQuickOpenVisible={setQuickOpenVisible} setRightPanelOpen={setRightPanelOpen} wordWrapEnabled={wordWrapEnabled} />
+      <WorkspaceDeleteModal node={pendingDeleteNode} language={language} deleting={deletingNode} onCancel={() => setPendingDeleteNode(null)} onConfirm={() => void confirmDeleteNode()} />
     </div>
   );
 };

@@ -52,6 +52,7 @@ import {
 
 import { BookPublishersProps, BookMode, BG_THEMES, BUBBLE_POSITIONS, BOOK_LANGUAGE_OPTIONS, STORY_AUDIO_CUE_GROUPS, repairJsonControlChars, balanceJsonClosers, safeParseLlmJson, extractLooseJsonField } from "./books/bookPublisherHelpers";
 import { BookHeaderToolbar } from "./books/BookHeaderToolbar";
+import { BookLlmSelectorBar } from "./book/BookLlmSelectorBar";
 import { BookPrintPreviewModal } from "./books/BookPrintPreviewModal";
 import { buildPrintableBookHtml } from "../utils/bookPrintExporter";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
@@ -266,7 +267,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
 
   const handleDecodeActivePagePrompts = async () => {
     if (!activePage) return;
-    const llm = enabledLlms[0];
+    const llm = activeBookLlm;
     if (!llm) {
       setStatusMsg({
         kind: "err",
@@ -346,10 +347,10 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
-  const enabledLlms = useMemo(
-    () => providers.filter((p) => p.enabled && (p.category === "llm" || p.isCustom)),
-    [providers]
-  );
+  const enabledLlms = useMemo(() => providers.filter((p) => p.enabled && (p.category === "llm" || p.isCustom)), [providers]);
+  const [bookLlmProvId, setBookLlmProvId] = useState<string>(() => { try { return localStorage.getItem("afas_book_llm_prov_v1") || ""; } catch { return ""; } });
+  const [bookLlmModelId, setBookLlmModelId] = useState<string>(() => { try { return localStorage.getItem("afas_book_llm_model_v1") || ""; } catch { return ""; } });
+  const activeBookLlm = useMemo(() => { const p = enabledLlms.find((x) => x.id === bookLlmProvId) || enabledLlms[0]; if (!p) return undefined; const m = (bookLlmModelId || p.model || "").trim(); return m ? { ...p, model: m } : p; }, [enabledLlms, bookLlmProvId, bookLlmModelId]);
   const enabledImageProviders = useMemo(
     () => providers.filter((p) => p.enabled && (p.category === "image" || p.isCustom)),
     [providers]
@@ -458,9 +459,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
       });
       return;
     }
-    const nextPrompt = found.toLowerCase().includes("no speech bubbles")
-      ? found
-      : `${found}, no text, no speech bubbles`;
+    const nextPrompt = found.replace(/,\s*(?:no text|no speech bubbles|no bubbles|clean composition)/gi, "").trim();
     handleUpdatePanel(activePanel.id, { scenePrompt: nextPrompt });
     setStatusMsg({
       kind: "ok",
@@ -565,7 +564,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
       });
       if (!retranslate) return;
     }
-    const llm = enabledLlms[0];
+    const llm = activeBookLlm;
     if (!llm) {
       setStatusMsg({ kind: "err", text: bn ? "API Hub থেকে একটি LLM চালু করুন।" : "Enable an LLM in API Hub first." });
       return;
@@ -598,7 +597,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
   };
 
   const handleTranslateAllPages = async () => {
-    const llm = enabledLlms[0];
+    const llm = activeBookLlm;
     if (!llm) {
       setStatusMsg({ kind: "err", text: bn ? "API Hub থেকে একটি LLM চালু করুন।" : "Enable an LLM in API Hub first." });
       return;
@@ -714,44 +713,37 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
       : bn ? "সাধারণ পাতা" : "Pages";
   };
 
+  const shotNum = (lbl?: string, id?: string) => {
+    const m = String(lbl || "").match(/S(?:HOT)?\s*(\d+)/i) || String(id || "").match(/shot[-_]?(\d+)/i);
+    return m ? parseInt(m[1], 10) : 9999;
+  };
   const groupedBookChapters = useMemo(() => {
     const map = new Map<number, { chNo: number; chTitle: string; items: { pg: CartoonScene; idx: number }[] }>();
     cartoonScenes.forEach((pg, idx) => {
       const chNo = pg.chapterNumber && pg.chapterNumber >= 1 ? pg.chapterNumber : 0;
-      const existing = map.get(chNo);
-      if (existing) {
-        existing.items.push({ pg, idx });
-      } else {
-        map.set(chNo, {
-          chNo,
-          chTitle: resolveSceneChapterTitle(chNo, pg.chapterTitle),
-          items: [{ pg, idx }],
-        });
-      }
+      const cur = map.get(chNo);
+      if (cur) cur.items.push({ pg, idx });
+      else map.set(chNo, { chNo, chTitle: resolveSceneChapterTitle(chNo, pg.chapterTitle), items: [{ pg, idx }] });
     });
-    return Array.from(map.values()).sort((a, b) => (a.chNo || 9999) - (b.chNo || 9999));
+    return Array.from(map.values())
+      .map((g) => ({ ...g, items: [...g.items].sort((a, b) => shotNum(a.pg.shotLabel, a.pg.id) - shotNum(b.pg.shotLabel, b.pg.id) || a.idx - b.idx) }))
+      .sort((a, b) => (a.chNo || 9999) - (b.chNo || 9999));
   }, [cartoonScenes, shotDivisions, bn]);
-
   const groupedComicChapters = useMemo(() => {
     const map = new Map<number, { chNo: number; chTitle: string; items: { pnl: ComicPanel; idx: number }[] }>();
     comicPanels.forEach((pnl, idx) => {
       const chNo = pnl.chapterNumber && pnl.chapterNumber >= 1 ? pnl.chapterNumber : 0;
-      const existing = map.get(chNo);
-      if (existing) {
-        existing.items.push({ pnl, idx });
-      } else {
-        map.set(chNo, {
-          chNo,
-          chTitle: resolveSceneChapterTitle(chNo, pnl.chapterTitle),
-          items: [{ pnl, idx }],
-        });
-      }
+      const cur = map.get(chNo);
+      if (cur) cur.items.push({ pnl, idx });
+      else map.set(chNo, { chNo, chTitle: resolveSceneChapterTitle(chNo, pnl.chapterTitle), items: [{ pnl, idx }] });
     });
-    return Array.from(map.values()).sort((a, b) => (a.chNo || 9999) - (b.chNo || 9999));
+    return Array.from(map.values())
+      .map((g) => ({ ...g, items: [...g.items].sort((a, b) => shotNum(a.pnl.shotLabel, a.pnl.id) - shotNum(b.pnl.shotLabel, b.pnl.id) || a.idx - b.idx) }))
+      .sort((a, b) => (a.chNo || 9999) - (b.chNo || 9999));
   }, [comicPanels, shotDivisions, bn]);
 
   const handleTranslateChapter = async (chNo: number) => {
-    const llm = enabledLlms[0];
+    const llm = activeBookLlm;
     if (!llm) {
       setStatusMsg({ kind: "err", text: bn ? "API Hub থেকে একটি LLM চালু করুন।" : "Enable an LLM in API Hub first." });
       return;
@@ -987,6 +979,7 @@ export const BookPublishers: React.FC<BookPublishersProps> = ({
   return (
     <div className="space-y-5">
       <BookHeaderToolbar onPrintPdf={() => { void handleOpenPrintPreview(); }} activeLangKey={activeLangKey} bn={bn} bookLangCode={bookLangCode} cartoonScenes={cartoonScenes} customBookLang={customBookLang} handleChangeCustomBookLang={handleChangeCustomBookLang} handleSelectBookLang={handleSelectBookLang} handleTranslateAllPages={handleTranslateAllPages} language={language} mode={mode} savedCountForLang={savedCountForLang} setMode={setMode} statusMsg={statusMsg} translatingAll={translatingAll} />
+      <BookLlmSelectorBar language={language} providers={providers} selectedProviderId={bookLlmProvId} selectedModelId={bookLlmModelId} onSelectProviderId={(id) => { setBookLlmProvId(id); try { localStorage.setItem("afas_book_llm_prov_v1", id); } catch {} }} onSelectModelId={(id) => { setBookLlmModelId(id); try { localStorage.setItem("afas_book_llm_model_v1", id); } catch {} }} />
       <StoryBookMode activeImageProvider={activeImageProvider} activeLangKey={activeLangKey} activePage={activePage} activePageHasSavedTranslation={activePageHasSavedTranslation} activePageIdx={activePageIdx} audience={audience} bn={bn} busy={busy} cartoonScenes={cartoonScenes} collapsedBookChapters={collapsedBookChapters} copiedId={copiedId} copyText={copyText} decodingPageId={decodingPageId} enabledImageProviders={enabledImageProviders} findFallbackImage={findFallbackImage} groupedBookChapters={groupedBookChapters} handleAddStoryPage={handleAddStoryPage} handleBuildChapterBookFromScenes={handleBuildChapterBookFromScenes} handleDecodeActivePagePrompts={handleDecodeActivePagePrompts} handleDeleteStoryPage={handleDeleteStoryPage} handleGenerateArtwork={handleGenerateArtwork} handleGenerateStoryPageWithLlm={handleGenerateStoryPageWithLlm} handleReloadActiveShotFromStory={handleReloadActiveShotFromStory} handleSaveActivePageTranslation={handleSaveActivePageTranslation} handleSaveShotPrompt={handleSaveShotPrompt} handleSelectImageProvider={handleSelectImageProvider} handleTranslateActivePage={handleTranslateActivePage} handleTranslateChapter={handleTranslateChapter} handleUpdateStoryPage={handleUpdateStoryPage} handleUploadAudioFile={handleUploadAudioFile} handleUploadImageFile={handleUploadImageFile} mode={mode} pageAudios={pageAudios} pageImages={pageImages} pageSaveFlashId={pageSaveFlashId} promptSaveFlashKey={promptSaveFlashKey} promptTranslations={promptTranslations} resolveSceneChapterTitle={resolveSceneChapterTitle} resolvedBookLangName={resolvedBookLangName} savedTranslations={savedTranslations} scenes={scenes} setActivePageIdx={setActivePageIdx} setShowAudioCue={setShowAudioCue} setShowPagePrompt={setShowPagePrompt} setShowPromptDecode={setShowPromptDecode} showAudioCue={showAudioCue} showPagePrompt={showPagePrompt} showPromptDecode={showPromptDecode} storyBookFormat={storyBookFormat} toggleBookChapter={toggleBookChapter} translatingAll={translatingAll} translatingPageId={translatingPageId} updateStoryBookFormat={updateStoryBookFormat} />
 
       <ComicBookMode activeImageProvider={activeImageProvider} activeLangKey={activeLangKey} activePanel={activePanel} activePanelHasSavedTranslation={activePanelHasSavedTranslation} activePanelIdx={activePanelIdx} audience={audience} bn={bn} busy={busy} collapsedComicChapters={collapsedComicChapters} comicCanvasRef={comicCanvasRef} comicPanels={comicPanels} comicTranslations={comicTranslations} copiedId={copiedId} copyText={copyText} draggingBubbleId={draggingBubbleId} enabledImageProviders={enabledImageProviders} findFallbackImage={findFallbackImage} groupedComicChapters={groupedComicChapters} handleAddBubble={handleAddBubble} handleAddComicPanel={handleAddComicPanel} handleBubblePointerDown={handleBubblePointerDown} handleBubblePointerMove={handleBubblePointerMove} handleBubblePointerUp={handleBubblePointerUp} handleBuildChapterComicsFromScenes={handleBuildChapterComicsFromScenes} handleDeleteBubble={handleDeleteBubble} handleDeletePanel={handleDeletePanel} handleGenerateArtwork={handleGenerateArtwork} handleGenerateComicPanelWithLlm={handleGenerateComicPanelWithLlm} handlePullStoryBookPromptIntoPanel={handlePullStoryBookPromptIntoPanel} handleSaveActivePanelTranslation={handleSaveActivePanelTranslation} handleSaveShotPrompt={handleSaveShotPrompt} handleSelectImageProvider={handleSelectImageProvider} handleTranslateActivePanel={handleTranslateActivePanel} handleUpdateBubble={handleUpdateBubble} handleUpdatePanel={handleUpdatePanel} handleUploadImageFile={handleUploadImageFile} mode={mode} panelImages={panelImages} panelSaveFlashId={panelSaveFlashId} promptSaveFlashKey={promptSaveFlashKey} resolveSceneChapterTitle={resolveSceneChapterTitle} scenes={scenes} setActivePanelIdx={setActivePanelIdx} setShowPanelPrompt={setShowPanelPrompt} showPanelPrompt={showPanelPrompt} toggleComicChapter={toggleComicChapter} translatingPanelId={translatingPanelId} />

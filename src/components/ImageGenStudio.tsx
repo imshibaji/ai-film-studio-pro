@@ -1,23 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePersistedState } from "../hooks/usePersistedState";
-import { Image as ImageIcon, Sparkles, Loader2, Plus, Languages } from "lucide-react";
-import {
-  AdAsset,
-  ApiProviderConfig,
-  AspectRatio,
-  AudienceProfile,
-  Currency,
-  ImageAssetCategory,
-  Language,
-  StoryScene,
-} from "../types/studio";
+import { Image as ImageIcon, Sparkles, Loader2, Plus, Languages, Square } from "lucide-react";
+import { AdAsset, ApiProviderConfig, AspectRatio, AudienceProfile, Currency, ImageAssetCategory, Language, StoryScene } from "../types/studio";
 import { formatMoney } from "../utils/currency";
-import {
-  buildAuthHeaders,
-  fetchAvailableModels,
-  generateWithLlm,
-  LlmModelOption,
-} from "../utils/llm";
+import { buildAuthHeaders, fetchAvailableModels, generateWithLlm, LlmModelOption } from "../utils/llm";
+import { generateWithDrawThings, interruptDrawThings, isDrawThingsProvider } from "../utils/drawThingsApi";
+import { loadImageDefaults } from "../utils/imageDefaults"; import { saveDataUrlToProjectDisk, resolveMediaDisplayUrl } from "../utils/mediaStore";
 import { isTauriRuntime, writeTextFile } from "../utils/tauri";
 import {
   buildImageDesignSystemPrompt,
@@ -31,7 +19,7 @@ import {
   buildProductionBibleContext,
 } from "../utils/promptGuidelines";
 import { confirmOverwrite } from "../utils/contentGuard";
-import { expandInlineKeywordTokens } from "../utils/storyboard";
+import { expandInlineKeywordTokens } from "../utils/storyboard"; import { buildShotConsistencyClause } from "../utils/shotConsistency";
 
 import { ImageGenStudioProps, ApiRunState, STYLE_PRESETS, LIGHTING_OPTIONS, CAMERA_OPTIONS, pad2, slugifyPathPart, cleanShotTitle, sizeForAspectRatio, imageSubFolderFor, buildCharacterLookPrompt, parseCharacters, parseLocations } from "./image/imageGenHelpers";
 import { CharacterLookVariantPanel } from "./image/CharacterLookVariantPanel";
@@ -39,6 +27,7 @@ import { useCharacterLookLock } from "./image/useCharacterLookLock";
 import { ImageGenTopCascade } from "./image/ImageGenTopCascade";
 import { ImageGenPickers } from "./image/ImageGenPickers";
 import { ImageGenConfigPanel } from "./image/ImageGenConfigPanel";
+import { PromptLearningTemplatesPanel } from "./image/PromptLearningTemplatesPanel";
 import { ImageGenPreviewPane } from "./image/ImageGenPreviewPane";
 import { ImageGenLibrarySection } from "./image/ImageGenLibrarySection";
 
@@ -175,7 +164,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   }, [audience.propCards]);
 
   const [showImageConfig, setShowImageConfig] = useState(false);
-  const [imgConfig, setImgConfig] = useState<ImageGenConfig>(DEFAULT_IMAGE_CONFIG);
+  const [imgConfig, setImgConfig] = useState<ImageGenConfig>(() => { const d = loadImageDefaults(); return { ...DEFAULT_IMAGE_CONFIG, negativePrompt: d.autoApplyToStudio && d.negativePrompt.trim() ? d.negativePrompt : DEFAULT_IMAGE_CONFIG.negativePrompt }; });
   const [autoTranslateToEn, setAutoTranslateToEn] = useState(true);
   const [selectedCharacter, setSelectedCharacter] = usePersistedState<string>("afas_img_char_v1", "");
   const [selectedLocation, setSelectedLocation] = usePersistedState<string>("afas_img_loc_v1", "");
@@ -227,7 +216,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
   const [refImageDataUrl, setRefImageDataUrl] = useState<string>("");
   const [refImageLabel, setRefImageLabel] = useState<string>("");
   const [refStrength, setRefStrength] = useState<number>(0.6);
-  const [imgPositiveCues, setImgPositiveCues] = useState<string>(DEFAULT_IMAGE_POSITIVE_CUES);
+  const [imgPositiveCues, setImgPositiveCues] = useState<string>(() => { const d = loadImageDefaults(); return d.autoApplyToStudio && d.positiveSuffix.trim() ? d.positiveSuffix : DEFAULT_IMAGE_POSITIVE_CUES; });
   const {
     selectedLookId,
     activeCharCard,
@@ -289,7 +278,6 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     reader.readAsDataURL(file);
   };
 
-
   // Auto-fill contextual prompt whenever entity/category changes (user can edit freely)
   useEffect(() => {
     if (assetCategory === "character_sheet" && selectedCharacter) {
@@ -335,11 +323,8 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         `Hero Prop Design Sheet for "${selectedProp}" from "${audience.productName || "the film"}".${propDetails ? ` ${propDetails}.` : ""} Multi-angle product/object view (front, angled, close-up detail texture) on clean neutral surface. Physically accurate materials, wear & patina matching story era.`
       );
     } else if (assetCategory === "keyframe" && activeShot) {
-      const castNote =
-        characters.length > 0
-          ? ` Characters reference: ${characters.join(", ")}.`
-          : "";
-      setCustomPrompt(`${activeShot.visualPrompt}${castNote}`);
+      const lock = buildShotConsistencyClause(activeShot, audience);
+      setCustomPrompt(lock ? `${activeShot.visualPrompt} ${lock}` : activeShot.visualPrompt);
     } else if (assetCategory === "banner") {
       setCustomPrompt(
         `Official cinematic film poster key art for "${audience.productName || "Untitled Film"}". Logline mood: ${audience.storyOverview || audience.filmGenre || "dramatic cinema"}. Dramatic composition with negative space for title typography.`
@@ -376,15 +361,8 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         ? `KEYFRAME | ${cleanShotTitle(activeShot, Math.max(1, filteredShots.findIndex((s) => s.id === activeShot.id) + 1))}`
         : `KEYFRAME`;
 
-    return [
-      `[${label} | ${aspectRatio}]`,
-      customPrompt.trim(),
-      `Style: ${stylePreset}. Lighting: ${lighting}. Camera / Lens: ${camera}.`,
-      `Consistency: Maintain exact character face, outfit, lighting, and color grade across all shots.`,
-      `Negative: blurry, distorted hands, extra limbs, duplicate face, watermark, text artifacts, low resolution.`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    void label; void aspectRatio;
+    return [customPrompt.trim(), `${stylePreset}, ${lighting}, ${camera}`].filter(Boolean).join(", ");
   }, [
     assetCategory,
     selectedCharacter,
@@ -621,6 +599,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     if (isTauriRuntime() && activeProjectPath) {
       const target = `${activeProjectPath.replace(/\/+$/, "")}/${folderPath}${savedFileName}`;
       writeTextFile(target, assembledPrompt).catch(() => {});
+      if (imageUrl && imageUrl.startsWith("data:")) { saveDataUrlToProjectDisk(activeProjectPath, folderPath, savedFileName, imageUrl, ".png").then((saved) => { if (saved) onChangeAssets([{ ...newAsset, imageFilePath: saved.filePath, mediaRelativePath: saved.relativePath, imageUrl: resolveMediaDisplayUrl(saved.filePath, imageUrl) }, ...assets]); }).catch(() => {}); }
     }
     return newAsset;
   };
@@ -670,6 +649,15 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
     }
   };
 
+  const genAbortRef = useRef<AbortController | null>(null); const genCancelTokenRef = useRef<number>(0);
+  const handleStopGeneration = () => {
+    genCancelTokenRef.current += 1; genAbortRef.current?.abort(); genAbortRef.current = null;
+    setApiState("idle");
+    if (activeProvider && isDrawThingsProvider(activeProvider)) {
+      setApiMessage(bn ? "বাতিল করা হয়েছে — Draw Things সার্ভারে Stop পাঠানো হচ্ছে..." : "Cancelled locally — sending Stop to Draw Things...");
+      void interruptDrawThings(activeProvider).then((ok) => setApiMessage(ok ? (bn ? "Draw Things-এ Stop কমান্ড পাঠানো হয়েছে।" : "Stop command sent to Draw Things.") : (bn ? "UI রেজাল্ট বাতিল হয়েছে, তবে Draw Things HTTP API (7860) রিমোট Stop সাপোর্ট করে না — অনুগ্রহ করে Draw Things অ্যাপের ভেতর Stop চাপুন।" : "Result discarded in app, but Draw Things HTTP API (7860) does not support remote Stop — press Stop inside the Draw Things app too.")));
+    } else { setApiMessage(bn ? "ইমেজ জেনারেশন বাতিল করা হয়েছে।" : "Image generation cancelled."); }
+  };
   const handleGenerateImage = async () => {
     if (!activeProvider) {
       setApiState("error");
@@ -687,8 +675,8 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
       : `${endpoint}/images/generations`;
     const model = selectedModelId || activeProvider.model;
 
-    const t0 = startTimer();
-    setApiState("generating");
+    const myToken = ++genCancelTokenRef.current; const ctrl = new AbortController(); genAbortRef.current = ctrl;
+    const t0 = startTimer(); setApiState("generating");
     setApiMessage(
       bn
         ? `${activeProvider.name} [${model || "default"}] এ ইমেজ রিকোয়েস্ট পাঠানো হয়েছে...`
@@ -716,20 +704,42 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         }
       }
 
+      if (genCancelTokenRef.current !== myToken) return;
+      const negSplit = promptToSend.match(/(?:\n|^)\s*Negative\s*:\s*([\s\S]*)$/i);
+      const extractedNeg = negSplit ? negSplit[1].trim() : "";
+      const cleanPositive = (negSplit ? promptToSend.slice(0, negSplit.index) : promptToSend).replace(/^\s*\[[^\]]+\]\s*\n?/, "").trim();
+      const baseNeg = imgConfig.negativePrompt.trim() || (loadImageDefaults().autoApplyToStudio ? loadImageDefaults().negativePrompt.trim() : "");
+      const mergedNegative = [baseNeg, extractedNeg].filter(Boolean).join(", ") || undefined;
+      const finalPrompt = `${cleanPositive}${imgPositiveCues.trim() ? `, ${imgPositiveCues.trim()}` : ""}`;
+      let imgUrl: string | null = null;
+      if (isDrawThingsProvider(activeProvider)) {
+        imgUrl = await generateWithDrawThings({
+          provider: activeProvider,
+          model: model || undefined,
+          prompt: finalPrompt,
+          negativePrompt: mergedNegative,
+          size: imgConfig.size || sizeForAspectRatio(aspectRatio),
+          steps: imgConfig.steps,
+          cfgScale: imgConfig.cfgScale,
+          seed: imgConfig.seed.trim() ? Number(imgConfig.seed.trim()) : undefined,
+          genMode,
+          refImageDataUrl: genMode === "img2img" ? refImageDataUrl || undefined : undefined,
+          refStrength,
+        });
+      } else {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         ...buildAuthHeaders(activeProvider),
       };
       const res = await fetch(url, {
-        method: "POST",
-        headers,
+        method: "POST", headers, signal: ctrl.signal,
         body: JSON.stringify({
           model,
           prompt:
             genMode === "img2img" && refImageDataUrl
-              ? `${promptToSend}${imgPositiveCues.trim() ? `, ${imgPositiveCues.trim()}` : ""} [Image-to-Image Reference Lock: preserve face, identity, and core composition from the attached reference image; transformation strength ${refStrength.toFixed(2)}.]`
-              : `${promptToSend}${imgPositiveCues.trim() ? `, ${imgPositiveCues.trim()}` : ""}`,
-          negative_prompt: imgConfig.negativePrompt.trim() || undefined,
+              ? `${finalPrompt} [Image-to-Image Reference Lock: preserve face, identity, and core composition from the attached reference image; transformation strength ${refStrength.toFixed(2)}.]`
+              : finalPrompt,
+          negative_prompt: mergedNegative,
           n: 1,
           size: imgConfig.size || sizeForAspectRatio(aspectRatio),
           steps: imgConfig.steps,
@@ -749,7 +759,6 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         }),
       });
 
-      const ms = stopTimer(t0);
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
         throw new Error(`HTTP ${res.status} ${res.statusText}${errBody ? `: ${errBody.slice(0, 180)}` : ""}`);
@@ -757,15 +766,17 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
 
       const data = await res.json();
       const first = data?.data?.[0] || data?.images?.[0] || {};
-      const imgUrl = first?.b64_json
+      imgUrl = first?.b64_json
         ? `data:image/png;base64,${first.b64_json}`
         : typeof first?.url === "string"
         ? first.url
         : typeof first === "string"
         ? first
         : null;
+      }
 
-      if (!imgUrl) {
+      if (genCancelTokenRef.current !== myToken) return;
+      const ms = stopTimer(t0); if (!imgUrl) {
         throw new Error(`API responded (${ms}ms) but returned no image URL or base64 data.`);
       }
 
@@ -779,6 +790,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
           : `Image generated in ${(ms / 1000).toFixed(1)}s & saved to library!`
       );
     } catch (err) {
+      if (genCancelTokenRef.current !== myToken || (err instanceof DOMException && err.name === "AbortError")) return;
       const ms = stopTimer(t0);
       setApiState("error");
       setApiMessage(
@@ -856,7 +868,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
               <button
                 key={r}
                 type="button"
-                onClick={() => setAspectRatio(r)}
+                onClick={() => { setAspectRatio(r); setImgConfig((c) => ({ ...c, size: sizeForAspectRatio(r) })); }}
                 className={`rounded-lg border py-1.5 text-xs font-semibold ${
                   aspectRatio === r
                     ? "border-teal-400 bg-teal-500/15 text-teal-200"
@@ -899,7 +911,8 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
             </select>
           </div>
 
-          <ImageGenConfigPanel assets={assets} bibleCharLookOptions={bibleCharLookOptions} bn={bn} genMode={genMode} handleRefImageUpload={handleRefImageUpload} imgConfig={imgConfig} imgPositiveCues={imgPositiveCues} refImageDataUrl={refImageDataUrl} refImageLabel={refImageLabel} refStrength={refStrength} setCustomPrompt={setCustomPrompt} setGenMode={setGenMode} setImgConfig={setImgConfig} setImgPositiveCues={setImgPositiveCues} setRefImageDataUrl={setRefImageDataUrl} setRefImageLabel={setRefImageLabel} setRefStrength={setRefStrength} setShowImageConfig={setShowImageConfig} showImageConfig={showImageConfig} />
+          <ImageGenConfigPanel assets={assets} bibleCharLookOptions={bibleCharLookOptions} bn={bn} genMode={genMode} handleRefImageUpload={handleRefImageUpload} imgConfig={imgConfig} imgPositiveCues={imgPositiveCues} refImageDataUrl={refImageDataUrl} refImageLabel={refImageLabel} refStrength={refStrength} setCustomPrompt={setCustomPrompt} setGenMode={setGenMode} setImgConfig={setImgConfig} setImgPositiveCues={setImgPositiveCues} setRefImageDataUrl={setRefImageDataUrl} setRefImageLabel={setRefImageLabel} setRefStrength={setRefStrength} setAspectRatio={setAspectRatio} setShowImageConfig={setShowImageConfig} showImageConfig={showImageConfig} />
+          <PromptLearningTemplatesPanel bn={bn} onApplyTemplate={(tpl) => { setCustomPrompt(tpl.positive); setImgConfig((c) => ({ ...c, negativePrompt: tpl.negative, size: tpl.size, cfgScale: tpl.cfgScale, steps: tpl.steps })); if (tpl.size === "1280x720" || tpl.size === "1216x704") setAspectRatio("16:9"); else if (tpl.size === "720x1280") setAspectRatio("9:16"); else if (tpl.size === "832x1216" || tpl.size === "896x1120") setAspectRatio("4:5"); else setAspectRatio("1:1"); setApiMessage(bn ? "টেমপ্লেট সেট হয়েছে (Positive ও Negative আলাদাভাবে)।" : "Template applied (Positive & Negative set separately)."); }} />
           {/* Editable Prompt */}
           <div>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -947,13 +960,15 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
               disabled={apiState === "generating"}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-60"
             >
-              {apiState === "generating" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5" />
-              )}
+              {apiState === "generating" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
               {bn ? "লাইভ ইমেজ জেনারেট করুন" : "Generate Live Image"}
             </button>
+            {apiState === "generating" && (
+              <button type="button" onClick={handleStopGeneration} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/60 bg-rose-600/20 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-600/35">
+                <Square className="h-3.5 w-3.5 fill-current" />
+                {bn ? "বন্ধ করুন" : "Stop"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -974,7 +989,7 @@ export const ImageGenStudio: React.FC<ImageGenStudioProps> = ({
         <ImageGenPreviewPane assetCategory={assetCategory} activeProvider={activeProvider} activeShot={activeShot} aspectRatio={aspectRatio} assembledPrompt={assembledPrompt} audience={audience} bn={bn} copiedId={copiedId} previewImageUrl={previewImageUrl} selectedCharacter={selectedCharacter} selectedLocation={selectedLocation} selectedModelId={selectedModelId} selectedProp={selectedProp} setCopiedId={setCopiedId} />
       </div>
 
-          <ImageGenLibrarySection aspectRatio={aspectRatio} assets={assets} bn={bn} copiedId={copiedId} folderFilter={folderFilter} folderOptions={folderOptions} onChangeAssets={onChangeAssets} onLockBaseFace={handleLockBaseFaceFromAsset} setCopiedId={setCopiedId} setFolderFilter={setFolderFilter} visibleAssets={visibleAssets} />
+          <ImageGenLibrarySection activeProjectPath={activeProjectPath} aspectRatio={aspectRatio} assets={assets} bn={bn} copiedId={copiedId} folderFilter={folderFilter} folderOptions={folderOptions} onChangeAssets={onChangeAssets} onLockBaseFace={handleLockBaseFaceFromAsset} setCopiedId={setCopiedId} setFolderFilter={setFolderFilter} visibleAssets={visibleAssets} />
     </div>
   );
 };
